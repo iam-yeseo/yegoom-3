@@ -5,7 +5,7 @@ import type {
 } from "../../shared/types";
 import { ApiFailure } from "../api";
 
-const { goalScore, goalGold, engine } = FREETHROW_RULES;
+const { engine } = FREETHROW_RULES;
 const kstDate = (time: number) => new Date(time + 9 * 3_600_000).toISOString().slice(0, 10);
 interface LocalSet { id: string; requestId: string; slot: number; shots: FreeThrowSet["shots"]; inputs: string | null }
 
@@ -37,7 +37,7 @@ export function createFreeThrowPreview(username: string, admin = false) {
   }
   function view(set: LocalSet, now: number): FreeThrowSet {
     return { id: set.id, requestId: set.requestId, slot: set.slot, slotStart: freeThrowSlotStart(set.slot), deadline: freeThrowDeadline(set.slot),
-      engine, made: made(set), shots: [...set.shots], completed: completed(set), finished: finished(set, now), points: made(set) * goalScore, gold: made(set) * goalGold };
+      engine, made: made(set), shots: [...set.shots], completed: completed(set), finished: finished(set, now), points: made(set) * FREETHROW_RULES.goalScore, gold: made(set) * FREETHROW_RULES.goalGold };
   }
   function state(now = Date.now()): FreeThrowState {
     const slot = freeThrowSlot(now), date = kstDate(now), { current } = recent(now);
@@ -75,6 +75,7 @@ export function createFreeThrowPreview(username: string, admin = false) {
       set.shots = replayShots(shots, set.slot, engine);
       const goals = made(set);
       if (goals) {
+        const { goalScore, goalGold } = FREETHROW_RULES;
         gold += goals * goalGold; score += goals * goalScore;
         const createdAt = new Date(now).toISOString();
         ledger.unshift({ id: `preview-ft-gold-${set.id}`, currency: "gold", amount: goals * goalGold, reason: "자유투 익스트림 골", createdAt },

@@ -1,3 +1,4 @@
+import { HIDDEN_QUOTE } from '../../shared/reports';
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { PLAY_RULES } from '../../shared/balance';
 import type { ChatPage } from '../../shared/chat';
@@ -43,7 +44,7 @@ function ChatPreview({ data: { userId, username, chatVersion }, demo, go }: Desk
         const person = page.people.find(p => p.id === m.userId);
         return <span key={m.id}><Avatar username={person?.username} userId={m.userId} size={32}/>
           <strong>{person ? display(person.username, person.displayName) : '친구'}</strong>
-          <span>{m.text ?? '사진'}</span></span>;
+          <span>{m.text ?? (m.hidden ? HIDDEN_QUOTE : '사진')}</span></span>;
       }) : failed ? '수다방에서 대화를 확인해 보세요.' : page ? '첫 번째 인사를 건네 보세요.' : '대화를 불러오는 중이에요.'}
     </button>
   </Section>;

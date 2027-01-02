@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import { usePlayClosed } from "../play-window";
-import { KUJI_RULES, kujiCost } from "../../shared/balance";
+import { priceBefore } from "../../shared/shop-rules";
+import { KUJI_GRADES } from "../../shared/kuji";
+import { KUJI_RULES } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase, KujiResponse } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, InfoRow, PageHero } from "../components/Page";
+import { Price } from "../components/Price";
 import { SettingSheet } from "../components/SettingSheet";
 import { Avatar, PersonName, Toolbar, artSrc, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { formatRecent } from "../format";
@@ -13,12 +15,13 @@ import { confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motio
 import { useShop } from "../shop";
 import { ExpandButton } from "./GameTiles";
 import "../kuji.css";
+import { GuideList } from "../components/Guide";
 
 const gradeColors = ["#FFD866", "#FF8E7A", "#B9A3F0", "#8CC8F2", "#8FD9C0", "#FFE6DF", "#EEE8FC", "#E3F1FC"];
 const gradeText = ["#5C4300", "var(--on-coral)", "var(--text)", "var(--text)", "var(--text)", "#B5432F", "#7556C4", "#2f6a99"];
 /** The same eight colours in small print: a chip or a name on cream. */
 const gradeTones = ["yellow", "peach", "lavender", "sky", "mint", "peach", "lavender", "sky"] as const;
-const gradeIndex = (grade: KujiGrade) => KUJI_RULES.grades.findIndex(rule => rule.grade === grade);
+const gradeIndex = (grade: KujiGrade) => KUJI_GRADES.indexOf(grade);
 
 function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,17 +43,20 @@ function Sheet({ title, children, onClose }: { title: string; children: ReactNod
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}G`;
 type Reward = KujiPurchase["reward"];
-function rewardText({ score, gold, lottoTickets, speettoTickets }: Reward) {
-  return [score > 0 && `+${score}점`, gold > 0 && `+${won(gold)}`, lottoTickets > 0 && `데일리 로또 ${lottoTickets}장`, speettoTickets > 0 && `스피또 ${speettoTickets}장`]
+function rewardText({ score, gold, lottoTickets, speettoTickets, tagTickets = 0 }: Reward) {
+  return [score > 0 && `+${score}점`, gold > 0 && `+${won(gold)}`, lottoTickets > 0 && `데일리 로또 ${lottoTickets}장`, speettoTickets > 0 && `스피또 ${speettoTickets}장`, tagTickets > 0 && `별명 뽑기권 ${tagTickets}장`]
     .filter(Boolean).join(" · ") || "보상 없음";
 }
+const lastOneText = ({ lastOneGold, lastOneScore }: { lastOneGold: number; lastOneScore: number }) =>
+  [lastOneScore > 0 && `${lastOneScore}점`, lastOneGold > 0 && won(lastOneGold)].filter(Boolean).join(" · ");
 function Rewards({ reward }: { reward: KujiPurchase["reward"] }) {
   return <div className="kuji-reward-summary">
-    {!reward.score && !reward.gold && !reward.lottoTickets && !reward.speettoTickets && <span>보상 없음</span>}
+    {!reward.score && !reward.gold && !reward.lottoTickets && !reward.speettoTickets && !reward.tagTickets && <span>보상 없음</span>}
     {reward.score > 0 && <span>+{reward.score}점</span>}
     {reward.gold > 0 && <span>+{reward.gold.toLocaleString("ko-KR")}G</span>}
     {reward.lottoTickets > 0 && <span>데일리 로또 이용권 {reward.lottoTickets}장</span>}
     {reward.speettoTickets > 0 && <span>스피또 이용권 {reward.speettoTickets}장</span>}
+    {(reward.tagTickets ?? 0) > 0 && <span>별명 뽑기권 {reward.tagTickets}장</span>}
   </div>;
 }
 
@@ -90,7 +96,7 @@ function PurchaseSheet({ purchase, onClose }: { purchase: KujiPurchase; onClose:
     </div>
     <div className="kuji-earned" aria-live="polite">
       {done && <><strong>받은 보상</strong><Rewards reward={purchase.reward} />
-        {purchase.lastOneGold > 0 && <p>라스트원 보너스 {purchase.lastOneGold.toLocaleString("ko-KR")}G 포함</p>}</>}
+        {purchase.lastOne && lastOneText(purchase) && <p>라스트원 보너스 {lastOneText(purchase)} 포함</p>}</>}
     </div>
   </Sheet>;
 }
@@ -128,17 +134,11 @@ function KujiRecent({ draws, busy, onRefresh }: { draws: KujiDraw[]; busy: boole
   </section>;
 }
 
-function Guide({ rewards }: { rewards: KujiResponse["kuji"]["rewards"] }) {
-  const { size, price } = KUJI_RULES;
+function Guide({ rewards, size, price }: { rewards: KujiResponse["kuji"]["rewards"]; size: number; price: number }) {
   return <>
-    <ol className="rule-list">
-      <li>한 판에 쿠지가 {size}장 있어요. 노란 칸을 골라 뽑고, 여러 장을 한 번에 뽑을 수도 있어요.</li>
-      <li>한 장에 {won(price)}예요. 고른 번호를 다시 누르면 선택이 풀려요.</li>
-      {rewards.lastOneGold > 0 && <li>판의 마지막 쿠지를 뽑으면 라스트원으로 {won(rewards.lastOneGold)}를 더 받아요.</li>}
-      <li>모두 뽑히면 새 판이 열려요.</li>
-    </ol>
+    <GuideList id="kuji" given={{ size, price, lastOne: rewards }} />
     <h3>등급별 보상</h3>
-    <dl className="rule-table">{rewards.grades.map(rule => <div key={rule.grade}><dt>{rule.grade}상</dt><dd>{rewardText(rule)}</dd></div>)}</dl>
+    <dl className="rule-table">{rewards.grades.filter(rule => rule.count > 0).map(rule => <div key={rule.grade}><dt>{rule.grade}상</dt><dd>{rewardText(rule)}</dd></div>)}</dl>
   </>;
 }
 
@@ -147,7 +147,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
   const { kuji, pending } = shop;
   const closed = usePlayClosed();
   // A lost receipt can still be recovered after 23:50 without buying again.
-  const pause = shop.off.includes("kuji") ? SHOP_OFF_MESSAGE
+  const pause = shop.off.includes("kuji") ? shop.closedText("kuji")
     : closed && pending?.kind !== "kuji" ? "자정에 다시 뽑을 수 있어요." : "";
   const canBuy = shop.canPurchase && !pause;
   const [compact, setCompact] = useState(true);
@@ -170,11 +170,13 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     setSelected(previous => previous.filter(position => kuji.cells.some(cell => cell.position === position && cell.grade === null)));
   }, [kuji?.cells]);
   const activeSelection = pendingPurchase && pendingPurchase.boardId === kuji?.boardId ? pendingPurchase.positions : selected;
-  const cost = kujiCost(selected.length);
+  const size = kuji?.cells.length ?? 0, price = kuji?.nextPrice ?? 0, cost = selected.length * price;
+  const boardName = kuji?.rewards.name ?? `제${kuji?.boardId}판`, lastOne = kuji ? lastOneText(kuji.rewards) : "";
   const shortfall = cost - shop.gold;
   const picked = selected.slice(-3).map(position => position + 1).join("·") + "번";
   const anotherPending = pending !== null && pending.kind !== "kuji";
-  const canSubmit = canBuy && !anotherPending && (pendingPurchase !== null || (selected.length > 0 && shortfall <= 0));
+  const most = KUJI_RULES.orderMax || Infinity, tooMany = selected.length > most;
+  const canSubmit = canBuy && !anotherPending && (pendingPurchase !== null || (selected.length > 0 && !tooMany && shortfall <= 0));
   async function buy() {
     if (!kuji || inFlight.current || !canSubmit) return;
     inFlight.current = true;
@@ -200,7 +202,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     : (error || shop.error) ? <span className="kuji-error" role="alert">{error || shop.error}</span>
     : anotherPending ? "진행 중인 다른 구매 결과를 먼저 확인해 주세요."
     : !kuji || pendingPurchase || !shop.canPurchase ? ""
-    : selected.length ? <><span role="status">{shortfall > 0 ? <span className="kuji-error">{won(shortfall)} 부족해요</span>
+    : selected.length ? <><span role="status">{tooMany ? <span className="kuji-error">한 번에 {most}장까지예요</span> : shortfall > 0 ? <span className="kuji-error">{won(shortfall)} 부족해요</span>
       : <>{selected.length > 3 ? "최근 " : ""}<b>{picked}</b> 선택</>}</span>
       <span className="kuji-edit">
         <button type="button" disabled={busy} aria-label="마지막 선택 취소" onClick={() => setSelected(previous => previous.slice(0, -1))}>
@@ -209,7 +211,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
         </button>
         <button type="button" disabled={busy} onClick={() => setSelected([])}>전체 해제</button>
       </span></>
-    : `오늘 ${kuji.purchasedToday}장 뽑았어요 · 한 장 ${won(KUJI_RULES.price)}`;
+    : `오늘 ${kuji.purchasedToday}장 뽑았어요 · 한 장 ${won(price)}`;
   return <section className="page kuji-page" data-tone="peach">
     <Toolbar title="예굼쿠지" onBack={onBack} gold={shop.gold} />
     {!kuji ? <div className="page-body">
@@ -218,12 +220,12 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     </div> : <>
       <div className="page-body game-columns">
         <div className="game-panel">
-          <PageHero caption={`제${kuji.boardId}판 · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></PageHero>
+          <PageHero caption={`${boardName} · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {size}</small></strong></PageHero>
           <div className="card">
             <div className="kuji-view">
               <div className="kuji-view-label">
-                <b>제{kuji.boardId}판 · {kuji.remaining}/{KUJI_RULES.size}장 남음</b>
-                <strong>한 장 {won(KUJI_RULES.price)}</strong>
+                <b>{boardName} · {kuji.remaining}/{size}장 남음</b>
+                <strong>한 장 <Price kind="kuji" price={price} before={kuji.rewards.event ? null : priceBefore("kuji")} /></strong>
               </div>
               <button type="button" aria-controls="kuji-board" onClick={() => setCompact(value => !value)}>
                 <svg aria-hidden="true" viewBox="0 0 16 16">{compact
@@ -232,7 +234,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
                 {compact ? "크게 보기" : "한눈에 보기"}
               </button>
             </div>
-            <div id="kuji-board" className={`kuji-board${compact ? " compact" : ""}`} role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>
+            <div id="kuji-board" className={`kuji-board${compact ? " compact" : ""}`} role="group" aria-label={`쿠지판 ${size}장`}>
               {kuji.cells.map(cell => {
                 const chosen = activeSelection.includes(cell.position);
                 return <button key={cell.position} type="button" data-nopress
@@ -260,23 +262,23 @@ export function Kuji({ onBack }: { onBack: () => void }) {
           </BottomBar>
           <section className="card tab-card kuji-left" aria-label="등급별 남은 쿠지와 보상">
             <div className="tab-card-head"><h2>남은 상</h2>
-              <button type="button" aria-label="라스트원 보상 보기" onClick={() => setDetail("last")}>라스트원 {kuji.rewards.lastOneGold ? won(kuji.rewards.lastOneGold) : "보너스 없음"}</button></div>
+              <button type="button" aria-label="라스트원 보상 보기" onClick={() => setDetail("last")}>라스트원 {lastOne || "보너스 없음"}</button></div>
             <div className="kuji-grades">
-              {KUJI_RULES.grades.map((rule, index) => <button type="button" key={rule.grade} data-tone={gradeTones[index]} className={kuji.remainingByGrade[rule.grade] ? "" : "gone"}
+              {kuji.rewards.grades.filter(rule => rule.count > 0).map(rule => <button type="button" key={rule.grade} data-tone={gradeTones[gradeIndex(rule.grade)]} className={kuji.remainingByGrade[rule.grade] ? "" : "gone"}
                 aria-label={`${rule.grade}상 보상 보기, ${kuji.remainingByGrade[rule.grade]}장 남음`} onClick={() => setDetail(rule.grade)}>
                 <strong>{rule.grade}상</strong><span>{kuji.remainingByGrade[rule.grade]} / {rule.count}</span>
               </button>)}
             </div>
           </section>
           <KujiRecent draws={kuji.recent} busy={busy} onRefresh={retry} />
-          <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Guide rewards={kuji.rewards} /></InfoRow></section>
+          <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Guide rewards={kuji.rewards} size={size} price={price} /></InfoRow></section>
         </div>
       </div>
       {detail && <SettingSheet title={detail === "last" ? "라스트원 보상" : `${detail}상 보상`} onClose={() => setDetail(null)}>
         {detailRule ? <>
-          <FactRow facts={[["남은 쿠지", `${kuji.remainingByGrade[detailRule.grade]} / ${KUJI_RULES.grades[gradeIndex(detailRule.grade)].count}장`], ["한 장 보상", rewardText(detailRule)]]} />
-        </> : kuji.rewards.lastOneGold ? <>
-          <FactRow facts={[["남은 보상", `${kuji.remaining > 0 ? 1 : 0}개`], ["보너스", `+${won(kuji.rewards.lastOneGold)}`]]} />
+          <FactRow facts={[["남은 쿠지", `${kuji.remainingByGrade[detailRule.grade]} / ${detailRule.count}장`], ["한 장 보상", rewardText(detailRule)]]} />
+        </> : lastOne ? <>
+          <FactRow facts={[["남은 보상", `${kuji.remaining > 0 ? 1 : 0}개`], ["보너스", `+${lastOne}`]]} />
           <p className="setting-note">판의 마지막 쿠지를 뽑으면 그 쿠지의 보상과 함께 받아요.</p>
         </> : <p className="setting-note">이 판의 마지막 쿠지는 등급별 보상만 받아요.</p>}
       </SettingSheet>}

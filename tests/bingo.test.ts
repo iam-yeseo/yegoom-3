@@ -105,7 +105,7 @@ describe('bingo rules', () => {
     const row = WORDS.slice(0, 5), rest = (shift: number) => Array.from({ length: 20 }, (_, i) => WORDS[5 + (i + shift) % 25]!);
     const seats = [seat('min', [...row, ...rest(0)]), seat('siwon', [...row, ...rest(3)]), seat('yeseo', [...row, ...rest(7)])];
     const settled = settleBingoCall(seats, 1, new Set(row), 'siwon');
-    expect(settled.ranked).toEqual([{ userId: 'siwon', rank: 1, points: 5 }, { userId: 'yeseo', rank: 2, points: 3 }, { userId: 'min', rank: 3, points: 1 }]);
+    expect(settled.ranked).toEqual([{ userId: 'siwon', rank: 1, points: 5, gold: 0 }, { userId: 'yeseo', rank: 2, points: 3, gold: 0 }, { userId: 'min', rank: 3, points: 1, gold: 0 }]);
     expect(settled).toMatchObject({ ended: true, next: null });
   });
 
@@ -114,12 +114,12 @@ describe('bingo rules', () => {
     const winner = [...row, ...filler], others = [...filler, ...WORDS.slice(25, 30)];
     const three = [seat('min', winner), seat('siwon', others), seat('yeseo', [...others].reverse())];
     const first = settleBingoCall(three, 1, new Set(row), 'min');
-    expect(first.ranked).toEqual([{ userId: 'min', rank: 1, points: 5 }]);
+    expect(first.ranked).toEqual([{ userId: 'min', rank: 1, points: 5, gold: 0 }]);
     expect(first).toMatchObject({ ended: false });
     expect(first.next!.username).toBe('siwon');
     // Two players: the winner's line settles both places.
     const two = settleBingoCall([seat('min', winner), seat('siwon', others)], 1, new Set(row), 'min');
-    expect(two.ranked).toEqual([{ userId: 'min', rank: 1, points: 5 }, { userId: 'siwon', rank: 2, points: 3 }]);
+    expect(two.ranked).toEqual([{ userId: 'min', rank: 1, points: 5, gold: 0 }, { userId: 'siwon', rank: 2, points: 3, gold: 0 }]);
     expect(two.ended).toBe(true);
     // A call that finishes nobody passes the turn on.
     const none = settleBingoCall(three, 1, new Set(row.slice(0, 4)), 'yeseo');
@@ -131,7 +131,7 @@ describe('bingo rules', () => {
     const row = WORDS.slice(0, 5), filler = WORDS.slice(5, 25), other = [...filler, ...WORDS.slice(25, 30)];
     const seats = [seat('a', [...row, ...filler], 1), seat('b', [...row, ...filler], 2), seat('c', [...row, ...filler]), seat('d', other), seat('e', other)];
     const settled = settleBingoCall(seats, 1, new Set(row), 'c');
-    expect(settled.ranked).toEqual([{ userId: 'c', rank: 3, points: 1 }]);
+    expect(settled.ranked).toEqual([{ userId: 'c', rank: 3, points: 1, gold: 0 }]);
     expect(settled.ended).toBe(true);
   });
 
@@ -140,9 +140,9 @@ describe('bingo rules', () => {
     const retired = seat('b', cells, null, false);
     const alone = [seat('a', cells), retired, seat('c', cells, null, false)];
     expect(settleBingoCall(alone, 3, new Set(cells.slice(0, 14)), 'a')).toMatchObject({ ranked: [], ended: false, next: { userId: 'a' } });
-    expect(settleBingoCall(alone, 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 1, points: 5 }], ended: true, next: null });
+    expect(settleBingoCall(alone, 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 1, points: 5, gold: 0 }], ended: true, next: null });
     const formerWinner = seat('z', cells, 1, false);
-    expect(settleBingoCall([formerWinner, ...alone], 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 2, points: 3 }], ended: true, next: null });
+    expect(settleBingoCall([formerWinner, ...alone], 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 2, points: 3, gold: 0 }], ended: true, next: null });
   });
 
   it('takes the first 50 usable words from an AI answer, or none at all', () => {

@@ -1,17 +1,21 @@
-import { SWITCHES, isSwitchId, type GameSwitches, type SwitchGame, type SwitchId } from '../shared/game-switches';
+import { SWITCHES, SWITCH_GAMES, SWITCH_SHOP, isSwitchId, restsOn, type GameSwitches, type SwitchGame, type SwitchId } from '../shared/game-switches';
+import { kstDate, kstTimestamp } from './rules';
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 
 export class GameSwitchError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-/** The games and shop products switched off right now, in the listed order. One query. */
-export async function readGamesOff(db: D1Database): Promise<SwitchId[]> {
-  const off = new Set((await db.prepare('SELECT game_id FROM game_switches WHERE enabled = 0').all<{ game_id: string }>()).results.map(row => row.game_id));
-  return SWITCHES.map(item => item.id).filter(id => off.has(id));
+const readOff = async (db: D1Database) =>
+  new Set((await db.prepare('SELECT game_id FROM game_switches WHERE enabled = 0').all<{ game_id: string }>()).results.map(row => row.game_id));
+/** What players cannot start right now, in the listed order: switched off, or resting today. One query. */
+export async function readGamesOff(db: D1Database, now: Date): Promise<SwitchId[]> {
+  const off = await readOff(db), today = kstDate(now);
+  const resting = (id: SwitchId) => id !== 'snack' && [...SWITCH_GAMES, ...SWITCH_SHOP].some(item => item.id === id) && restsOn(id, today);
+  return SWITCHES.map(item => item.id).filter(id => off.has(id) || resting(id));
 }
 export async function readGameSwitches(db: D1Database): Promise<GameSwitches> {
-  const off = new Set(await readGamesOff(db));
+  const off = await readOff(db);
   return Object.fromEntries(SWITCHES.map(item => [item.id, !off.has(item.id)])) as GameSwitches;
 }
 export async function isGameOff(db: D1Database, game: SwitchId): Promise<boolean> {
@@ -28,10 +32,13 @@ export async function isGameOff(db: D1Database, game: SwitchId): Promise<boolean
  * as one more column of a query the game already makes.
  */
 export const resumedAtSql = (game: SwitchGame) => `(SELECT updated_at FROM game_switches WHERE game_id = '${game}' AND enabled = 1)`;
-export const sinceResume = (start: number, resumedAt: string | null | undefined): number => {
-  const resumed = resumedAt ? Date.parse(resumedAt) : NaN;
-  return resumed > start ? resumed : start;
-};
+export const sinceResume = (game: SwitchGame, start: number, resumedAt: string | null | undefined): number =>
+  Math.max(start, resumedAt ? Date.parse(resumedAt) : 0, restedUntil(game, Date.now()));
+/** 0시 of today when the game rested yesterday: a day off holds the same waits. */
+export function restedUntil(game: SwitchGame, now: number): number {
+  const midnight = kstTimestamp(kstDate(new Date(now)), '00:00:00');
+  return restsOn(game, kstDate(new Date(midnight - 1))) ? midnight : 0;
+}
 
 /** Switch a game on or off at once. The change is logged with the switch, in one transaction. */
 export async function saveGameSwitch(db: D1Database, admin: { id: string; role: string } & AdminGrant, game: unknown, input: Record<string, unknown>, now: Date): Promise<void> {

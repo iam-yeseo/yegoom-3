@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
@@ -42,7 +43,8 @@ beforeAll(async () => {
   metrics = await readFile(new URL('../docs/bungeo-metrics.sql', import.meta.url), 'utf8');
 });
 beforeEach(async () => {
-  await db.batch(['bungeo_shops', 'bungeo_runs', 'game_switches', 'operation_settings'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  await db.batch(['bungeo_shops', 'bungeo_runs', 'game_switches'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  await clearSettings(db);
 });
 afterAll(async () => { await mf.dispose(); });
 
@@ -187,12 +189,8 @@ describe('[실험실] 붕어빵 타이쿤', () => {
     const hour = 3_600_000, first = now - 10 * hour, second = first + 5 * hour;
     const midnight = now + 5 * hour, close = midnight - 600_000;
     const hours = { startHour: 9, intervalHours: 5 };
-    await db.prepare(`INSERT INTO operation_settings VALUES
-      ('bungeo','2026-12-10',?,'admin','2026-12-09'),
-      ('bungeo','2026-12-11',?,'admin','2026-12-10'),
-      ('bungeo','2026-12-12',?,'admin','2026-12-11')`)
-      .bind(JSON.stringify(hours), JSON.stringify({ startHour: 8, intervalHours: 1 }),
-        JSON.stringify({ startHour: 0, intervalHours: 2 })).run();
+    for (const [day, startHour, intervalHours] of [['2026-12-10', 9, 5], ['2026-12-11', 8, 1], ['2026-12-12', 0, 2]] as const)
+      await setSettings(db, { 'hours.bungeo.startHour': startHour, 'hours.bungeo.intervalHours': intervalHours }, day);
     expect(await play(undefined, first - 1)).toMatchObject({ hours, closed: true, slot: first, nextSlotAt: first });
     await expect(play({ ...start, expectedSlot: first }, first - 1)).rejects.toMatchObject({ code: 'BUNGEO_CLOSED' });
     expect(await play({ ...start, expectedSlot: first }, first)).toMatchObject({

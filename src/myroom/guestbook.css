@@ -23,8 +23,8 @@
 }
 .mr-note-who > span { min-height: 24px; color: #b5432f; font-size: 12px; }
 .mr-note p { margin: 8px 0 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
-.mr-note:has(.mr-book-action) p { padding-right: 42px; min-height: 26px; }
-.mr-note .mr-book-action { position: absolute; bottom: 2px; right: 6px; background: transparent; color: var(--muted); min-width: 44px; }
+.mr-note > .mr-note-actions { justify-content: flex-end; gap: 0; margin: 0 -10px -12px 0; }
+.mr-note .mr-book-action { background: transparent; color: var(--muted); min-width: 44px; }
 .mr-compose { padding: 14px 16px 10px; background: var(--cream); border-radius: 20px; border: 2px solid #ffe6df; }
 .mr-compose:focus-within { border-color: #b9a3f0; }
 .mr-compose .mr-list-head { margin: 0; }

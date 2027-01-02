@@ -1,12 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { COMMUTE_RADIUS_METERS } from "../../shared/balance";
+import { OFFICE_RULES } from "../../shared/balance";
 import type { CommutePoint } from "../../shared/types";
 import { accountChanged, api, ApiFailure } from "../api";
 import { BottomBar } from "../components/BottomBar";
 import { PageHero } from "../components/Page";
 import { Toolbar } from "../components/UI";
 import { PREDICTION_ART } from "../prediction-art";
-import "../admin.css";
+import "../commute-location.css";
 
 const fields = [
   { key: "latitude", label: "위도", limit: 90 },
@@ -80,11 +80,11 @@ export default function CommuteLocation({ owner, preview, onSave, onBack, onAcco
               setError(""); setSaved(false);
             }} />
         </label>)}
-        {invalid && <p className="admin-form-error" role="alert">{invalid.label}는 −{invalid.limit}부터 {invalid.limit}까지 입력해 주세요.</p>}
-        {error && <p className="admin-form-error" role="alert">{error}</p>}
+        {invalid && <p className="form-error" role="alert">{invalid.label}는 −{invalid.limit}부터 {invalid.limit}까지 입력해 주세요.</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
         {loading && error && <button className="small-button" type="button" onClick={() => setRetry(n => n + 1)}>다시 불러오기</button>}
-        {saved && <p className="admin-form-success" role="status">{preview === undefined ? "회사 위치를 저장했어요." : "미리보기에만 적용했어요."}</p>}
-        <div className="tab-card-head commute-radius"><strong>도착 인정 범위</strong><span className="tab-chip mint">반경 {COMMUTE_RADIUS_METERS}m</span></div>
+        {saved && <p className="form-success" role="status">{preview === undefined ? "회사 위치를 저장했어요." : "미리보기에만 적용했어요."}</p>}
+        <div className="tab-card-head commute-radius"><strong>도착 인정 범위</strong><span className="tab-chip mint">반경 {OFFICE_RULES.radius}m</span></div>
       </form>
       <section className="card tab-card stack-card">
         <div className="tab-card-head"><h2>누가 위치를 볼 수 있나요?</h2></div>

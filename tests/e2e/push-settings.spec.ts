@@ -59,7 +59,7 @@ async function mockProfile(page: Page, defaults: Partial<PushSettingsResponse> =
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === '/api/bootstrap') return route.fulfill({ json: {
-      user, players: [user], ledger: [], notifications: { recent: [], unread: 0 },
+      user, players: [user], ledger: [], posts: [], settings: [], notifications: { recent: [], unread: 0 },
       attendance: { today: '2026-12-16', monthCount: 1 }, serverTime: new Date().toISOString(),
     } });
     if (!path.startsWith('/api/push')) return route.fulfill({ status: 404, body: '{}' });

@@ -1,7 +1,17 @@
 // 금고 털기. The Worker and local preview use the same draw and settlement.
 // Wording (사건 보고서, 칭호) follows the "금고 털기" tab of the text sheet.
 import { VAULT_RULES } from './balance';
-import { defaultOperation, type VaultOperation } from './operation-settings';
+import { rulesAt } from './live';
+
+/** The day's rules: a change counts from the first vault of the next day. */
+export const vaultRulesOn = (date: string) => rulesAt(VAULT_RULES, Date.parse(`${date}T00:00:00+09:00`));
+/** What a vault pays, costs and passes on: the rules of the moment it opened. */
+export const vaultRulesOf = (round: Pick<VaultRound, 'opensAt'>) => rulesAt(VAULT_RULES, Date.parse(round.opensAt));
+/** The last rollover: what is left in this one is gone. */
+export const isLastVault = (round: Pick<VaultRound, 'opensAt' | 'carries'>) => round.carries > 0 && round.carries >= vaultRulesOf(round).maxCarries;
+type VaultHours = Pick<typeof VAULT_RULES, 'firstHour' | 'lastHour' | 'rounds' | 'gapHours' | 'durationMs' | 'minBase' | 'maxBase'>;
+/** The opening hours the weighted draw below was made for. */
+const USUAL = { firstHour: 9, lastHour: 22, rounds: 2, gapHours: 3 };
 
 export interface VaultRound {
   id: string; opensAt: string; closesAt: string;
@@ -33,7 +43,7 @@ export interface VaultStats {
 }
 export interface VaultResponse {
   /** Public operating window, never the actual draw. */
-  hours: Pick<VaultOperation, 'firstHour' | 'lastHour' | 'durationMinutes'>;
+  hours: Pick<VaultHours, 'firstHour' | 'lastHour' | 'durationMs'>;
   summary: VaultSummary; history: VaultResult[]; nextBefore: string | null;
   stats: VaultStats; gold: number; viewerId: string; serverTime: string;
 }
@@ -55,11 +65,11 @@ export function vaultClosingTime(at: string) {
 }
 
 type RandomInt = (max: number) => number;
-const peak = (hour: number) => hour >= VAULT_RULES.firstHour && hour < VAULT_RULES.peakEndHour;
+const peak = (hour: number) => hour >= USUAL.firstHour && hour < VAULT_RULES.peakEndHour;
 
 /** Preserve the original 60/40 weighting when the default pair is in use. */
 function drawPair(randomInt: RandomInt, from: number): [number, number] {
-  const { gapHours, lastHour, peakEndHour } = VAULT_RULES;
+  const { gapHours, lastHour } = USUAL, { peakEndHour } = VAULT_RULES;
   const bothPeak = from + gapHours < peakEndHour && randomInt(100) < VAULT_RULES.bothPeakPercent;
   const peakCount = from >= peakEndHour ? 0 : bothPeak ? 2 : 1;
   const pairs: [number, number][] = [];
@@ -71,13 +81,12 @@ function drawPair(randomInt: RandomInt, from: number): [number, number] {
   return pairs[randomInt(pairs.length)]!;
 }
 
-function drawHours(rules: VaultOperation, from: number, randomInt: RandomInt): number[] {
+function drawHours(rules: VaultHours, from: number, randomInt: RandomInt): number[] {
   const { firstHour, lastHour, gapHours, rounds } = rules;
   if (from > lastHour) return [];
   // A first deployment partway through the day can have fewer rounds.
   const count = Math.min(rounds, 1 + Math.floor((lastHour - from) / gapHours));
-  if (count === 2 && rounds === 2 && firstHour === VAULT_RULES.firstHour &&
-      lastHour === VAULT_RULES.lastHour && gapHours === VAULT_RULES.gapHours) {
+  if (count === USUAL.rounds && rounds === count && firstHour === USUAL.firstHour && lastHour === USUAL.lastHour && gapHours === USUAL.gapHours) {
     return drawPair(randomInt, from);
   }
   // Reserve the extra gap before drawing without replacement, then expand
@@ -91,21 +100,21 @@ function drawHours(rules: VaultOperation, from: number, randomInt: RandomInt): n
 
 /** The Worker supplies unbiased random integers in [0, max). Carry is applied
  * only once the preceding round has closed. */
-export function vaultSchedule(date: string, randomInt: RandomInt, rules = defaultOperation('vault')): VaultRound[] {
+export function vaultSchedule(date: string, randomInt: RandomInt, rules: VaultHours = vaultRulesOn(date)): VaultRound[] {
   return firstVaultSchedule(date, randomInt, rules.firstHour, rules);
 }
 
 /** First deployment only. Don't invent past results or carry from before launch.
  * Schedule as many full rounds as still fit after the first eligible hour. */
-export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestHour: number, rules = defaultOperation('vault')): VaultRound[] {
+export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestHour: number, rules: VaultHours = vaultRulesOn(date)): VaultRound[] {
   const hours = drawHours(rules, Math.max(rules.firstHour, earliestHour), randomInt);
   const midnight = Date.parse(`${date}T00:00:00+09:00`);
   return hours.map((hour, i) => {
-    const base = VAULT_RULES.minBase + randomInt(VAULT_RULES.maxBase - VAULT_RULES.minBase + 1);
+    const base = rules.minBase + randomInt(rules.maxBase - rules.minBase + 1);
     const start = midnight + hour * 3_600_000;
     const index = String(i + 1).padStart(hours.length >= 10 ? 2 : 1, '0');
     return {
-      id: `${date}:${index}`, opensAt: new Date(start).toISOString(), closesAt: new Date(start + rules.durationMinutes * 60_000).toISOString(),
+      id: `${date}:${index}`, opensAt: new Date(start).toISOString(), closesAt: new Date(start + rules.durationMs).toISOString(),
       base, carry: 0, total: base, carries: 0,
     };
   });
@@ -113,14 +122,14 @@ export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestH
 
 /** What the next vault inherits. Leftovers roll over at most `maxCarries` times
  * in a row; an emptied vault starts the count again. */
-export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: number): { carry: number; carries: number } {
-  const carry = round.carries >= VAULT_RULES.maxCarries ? 0 : Math.min(VAULT_RULES.maxCarry, round.total - paid);
+export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: number, rules: Pick<typeof VAULT_RULES, 'maxCarry' | 'maxCarries'> = VAULT_RULES): { carry: number; carries: number } {
+  const carry = round.carries >= rules.maxCarries ? 0 : Math.min(rules.maxCarry, round.total - paid);
   return { carry, carries: carry ? round.carries + 1 : 0 };
 }
 
 /** The preview mirrors the integer arithmetic in the atomic D1 settlement. */
-export function vaultFailureFine(gold: number): number {
-  return Math.floor(Math.max(0, gold) * VAULT_RULES.failureFinePercent / 100);
+export function vaultFailureFine(gold: number, percent: number = VAULT_RULES.failureFinePercent): number {
+  return Math.floor(Math.max(0, gold) * percent / 100);
 }
 
 /** Overbids are fined separately. Neither the overbid nor the fine affects the
@@ -129,7 +138,7 @@ export function settleVault(round: VaultRound, entries: readonly VaultChoice[]):
   const claimed = entries.reduce((sum, entry) => sum + (entry.amount <= round.total ? entry.amount : 0), 0);
   const failed = claimed > round.total;
   const paid = failed ? 0 : claimed;
-  const carryOut = vaultCarry(round, paid).carry;
+  const carryOut = vaultCarry(round, paid, vaultRulesOf(round)).carry;
   return {
     ...round, claimed, failed, paid, carryOut, expired: round.total - paid - carryOut,
     entries: entries.map(entry => {
@@ -149,7 +158,8 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
     soloJackpot: 0, teamPerfect: 0, greedy: 0, tinyWin: 0, missedByOne: 0, timid: 0, zeroStreak: 0,
   };
   let streak = 0;
-  for (const { entries, total, claimed, failed } of history) {
+  for (const result of history) {
+    const { entries, total, claimed, failed } = result;
     const me = entries.find(e => e.userId === userId);
     if (!me) continue;
     stats.played++;
@@ -160,7 +170,7 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
     } else streak = 0;
     if (me.arrested) {
       stats.arrests++;
-      stats.fines += VAULT_RULES.fine;
+      stats.fines += vaultRulesOf(result).fine;
     } else if (failed) {
       stats.failures++;
       if (me.amount === total) stats.greedy++;
@@ -204,7 +214,7 @@ export function vaultStory(result: VaultResult): { title: string; body: string }
   const arrests = entries.length - valid.length;
   if (!valid.length) return {
     title: arrests === 1 ? '현장에서 체포!' : '털이범 전원 체포!',
-    body: `금고에 없는 돈까지 달라고 했습니다. 벌금은 한 사람당 ${gold(VAULT_RULES.fine)}이고, 영수증은 발급되지 않습니다.`,
+    body: `금고에 없는 돈까지 달라고 했습니다. ${vaultRulesOf(result).fine ? `벌금은 한 사람당 ${gold(vaultRulesOf(result).fine)}이고, 영수증은 발급되지 않습니다.` : '벌금은 없지만 훈방 기록은 남습니다.'}`,
   };
   const report = (title: string, body: string) => ({
     title, body: arrests ? `${body} 따로 ${arrests}명이 체포됐습니다.` : body,

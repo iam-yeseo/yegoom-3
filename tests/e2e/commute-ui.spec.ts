@@ -20,7 +20,7 @@ test('only a device location failure enables manual arrival, which sends no coor
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/bootstrap') return route.fulfill({ json: {
-      user, players: [user], games: [game], ledger: [], noticesRead: [], notifications: { recent: [], unread: 0 },
+      user, players: [user], games: [game], ledger: [], noticesRead: [], posts: [], settings: [], notifications: { recent: [], unread: 0 },
       attendance: { today: roundDate, monthCount: 1 }, serverTime: roundDate + 'T08:30:12+09:00',
     } });
     if (path.endsWith('/history')) return route.fulfill({ json: { history: [] } });
@@ -75,7 +75,7 @@ test('an open commute screen fetches the result at 18:00 without a reload', asyn
     if (path.endsWith('/history')) return route.fulfill({ json: { history: [] } });
     if (!path.startsWith('/api/bootstrap')) return route.fulfill({ status: 404, body: '{}' });
     return route.fulfill({ json: {
-      user, players: [user], noticesRead: [], ledger: [], notifications: { recent: [], unread: 0 },
+      user, players: [user], noticesRead: [], posts: [], settings: [], ledger: [], notifications: { recent: [], unread: 0 },
       attendance: { today: game.roundDate, monthCount: 1 },
       games: [ready ? result : { ...game, phase: 'closed', canPredict: false }],
       serverTime: game.roundDate + (ready ? 'T18:00:00+09:00' : 'T17:59:58+09:00'),

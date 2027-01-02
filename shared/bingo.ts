@@ -1,4 +1,3 @@
-import { ADMIN_LIMITS } from './admin';
 import { BINGO_RULES } from './balance';
 
 // Bingo rules shared by the Worker and the preview (docs/plan-bingo.md). Words
@@ -57,7 +56,7 @@ export function validBingoShuffleId(value: unknown): value is string {
  * shuffle ID, the game's word pool and the identity of the seated player. */
 export async function randomBingoBoard(words: readonly string[], gameId: string, userId: string, shuffleId: string): Promise<string[]> {
   if (!validBingoShuffleId(shuffleId)) throw new Error('빙고판을 다시 섞어 주세요.');
-  const [min, max] = ADMIN_LIMITS.bingoWords;
+  const [min, max] = BINGO_RULES.wordLimits;
   if (words.length < min || words.length > max) throw new Error(`빙고 단어 수는 ${min}개부터 ${max}개까지 고를 수 있어요.`);
   const problem = bingoWordsProblem(words, words.length);
   if (problem) throw new Error(problem);
@@ -111,9 +110,11 @@ export function nextBingoTurn(seats: readonly BingoSeat[], username: string, inc
   }
   return null;
 }
+/** What a game pays: the rules at the moment it was made. */
+export type BingoPay = Pick<typeof BINGO_RULES, 'rankScores' | 'rankGold' | 'paidPlayers'>;
 export interface BingoSettlement {
   /** Places decided by this call, in the order they were given. */
-  ranked: { userId: string; rank: number; points: number }[];
+  ranked: { userId: string; rank: number; points: number; gold: number }[];
   ended: boolean;
   /** Who calls next; null when the game is over. */
   next: BingoSeat | null;
@@ -122,20 +123,20 @@ export interface BingoSettlement {
  * reaches the winning line count at once is placed caller first, then in turn
  * order. When a single player is left without a place they take the next one,
  * and the game ends there, or as soon as the scoring places are all taken. */
-export function settleBingoCall(seats: readonly BingoSeat[], lines: number, called: ReadonlySet<string>, caller: string): BingoSettlement {
+export function settleBingoCall(seats: readonly BingoSeat[], lines: number, called: ReadonlySet<string>, caller: string, rules: BingoPay = BINGO_RULES): BingoSettlement {
   const callerSeat = seats.find(seat => seat.userId === caller);
   const order = inOrder(seats), pivot = callerSeat ? order.findIndex(seat => seat.userId === caller) : 0;
   const fromCaller = [...order.slice(pivot), ...order.slice(0, pivot)];
   let place = seats.filter(seat => seat.rank !== null).length;
-  const ranked: BingoSettlement['ranked'] = [];
-  const give = (seat: BingoSeat) => { place++; ranked.push({ userId: seat.userId, rank: place, points: BINGO_RULES.rankScores[place - 1] ?? 0 }); };
+  const ranked: BingoSettlement['ranked'] = [], paid = seats.length >= rules.paidPlayers;
+  const give = (seat: BingoSeat) => { place++; ranked.push({ userId: seat.userId, rank: place, points: paid ? rules.rankScores[place - 1] ?? 0 : 0, gold: paid ? rules.rankGold[place - 1] ?? 0 : 0 }); };
   // Earlier places survive deactivation. Only active boards can earn a new
   // place, keep the round open or take another turn.
   for (const seat of fromCaller) if (seat.active && seat.rank === null && bingoLines(seat.cells, bingoMarks(called, seat.stamped)) >= lines) give(seat);
   const decided = new Set(ranked.map(entry => entry.userId));
   const left = seats.filter(seat => seat.active && seat.rank === null && !decided.has(seat.userId));
   if (left.length === 1 && place >= 1) { give(left[0]!); left.length = 0; }
-  const ended = left.length === 0 || place >= BINGO_RULES.rankScores.length;
+  const ended = left.length === 0 || place >= rules.rankScores.length;
   // Until a first place has been earned, the last active caller can keep playing.
   return { ranked, ended, next: ended ? null : nextBingoTurn(left, callerSeat?.username ?? '') ?? left[0]! };
 }

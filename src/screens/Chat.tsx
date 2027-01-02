@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from "react";
-import { CHAT_REACTIONS, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
+import { CHAT_REACTIONS, CHAT_OFF_MESSAGE, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
+import { HIDDEN_MESSAGE, HIDDEN_QUOTE, REPORT_REASONS, type ReportReason } from "../../shared/reports";
 import { accountChanged, ApiFailure, refusedByServer } from "../api";
 import { offsetFromAnswer } from "../clock";
 import { previewChat, serverChat, type ChatClient } from "../chat/client";
@@ -24,6 +25,7 @@ const Icon = ({ d, size = 24, width = 2 }: { d: string; size?: number; width?: n
 const CROSS = "M6 6L18 18M18 6L6 18";
 const DOWN = "M12 5V18.5M6 12.8L12 18.8L18 12.8";
 const REPLY = "M7.92 5L3.75 9.17L7.92 13.33M4.17 9.17H11.25C12.58 9.17 13.85 9.69 14.79 10.63C15.72 11.57 16.25 12.84 16.25 14.17V15.42";
+const TELL = "M5 16.67V3.75M5 4.17H14.17L12.5 7.5L14.17 10.83H5";
 const COPY = "M5.42 12.08H4.58V3.75H12.08V4.58M7.92 7.92H15.42V16.25H7.92V7.92Z";
 const PICTURE = "M4.5 16.5L8.7 12.3L12 15.6L14.7 12.9L19.7 17.7M15 9.2H15.01M5.5 5H18.5A1.5 1.5 0 0 1 20 6.5V17.5A1.5 1.5 0 0 1 18.5 19H5.5A1.5 1.5 0 0 1 4 17.5V6.5A1.5 1.5 0 0 1 5.5 5Z";
 
@@ -265,12 +267,13 @@ function Bubble({ entry, mine, tail, found, nameOf, src, now, onHold, onPhoto, o
       {outgoing && !outgoing.failed && <span className="chat-progress">보내는 중 {Math.round(outgoing.progress * 100)}%</span>}
     </button>;
   }
+  if (entry.hidden) return <div className="chat-bubble chat-gone" style={style} {...props}>{HIDDEN_MESSAGE}</div>;
   if (photo) return <div className="chat-bubble chat-gone" style={style} {...props}><Icon d={PICTURE} size={20} />{CHAT_RULES.photoDays}일이 지나 사라진 사진이에요</div>;
   return <div className={`chat-bubble${mine ? " mine" : ""}${outgoing?.failed ? " failed" : ""}`} style={style} {...props}>
     {tail && <svg className="chat-tail" width="12" height="15" viewBox="0 0 12 15" fill="currentColor" aria-hidden="true">
       <path d={mine ? "M0 1C2.5 2.6 6.5 3.2 11.1 2.3C11.6 2.2 11.9 2.7 11.7 3.1C9.8 8 5.5 12.5 0 14V1Z" : "M12 1C9.5 2.6 5.5 3.2 0.9 2.3C0.4 2.2 0.1 2.7 0.3 3.1C2.2 8 6.5 12.5 12 14V1Z"} />
     </svg>}
-    {replyTo && <button type="button" className="chat-quote" title="답장한 말로 가기" onClick={onQuote} data-nopress><b>{nameOf(replyTo.userId)}에게 답장</b><span>{replyTo.text ?? "사진"}</span></button>}
+    {replyTo && <button type="button" className="chat-quote" title="답장한 말로 가기" onClick={onQuote} data-nopress><b>{nameOf(replyTo.userId)}에게 답장</b><span>{replyTo.text ?? (replyTo.hidden ? HIDDEN_QUOTE : "사진")}</span></button>}
     <span className="chat-text">{partsOf(entry.text ?? "").map((part, index) => part.link
       ? <a key={index} href={part.text} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text)}</span>
   </div>;
@@ -301,11 +304,11 @@ function Overlay({ className, label: name, onClose, children }: { className: str
 
 const BAR = { width: 276, height: 52 }, ROW = 48, GAP = 10, EDGE = 12;
 /** The bubble stays lit where it is, unless the bar and the menu need the room. */
-function MessageMenu({ mine, bubble, column, own, children, onClose, onReact, onReply, onCopy }: {
+function MessageMenu({ mine, bubble, column, own, children, onClose, onReact, onReply, onCopy, onReport }: {
   mine: boolean; bubble: DOMRect; column: DOMRect; own?: ChatReaction; children: (style: CSSProperties) => ReactNode;
-  onClose: () => void; onReact: (kind: ChatReaction, from: DOMRect) => void; onReply: () => void; onCopy?: () => void;
+  onClose: () => void; onReact: (kind: ChatReaction, from: DOMRect) => void; onReply: () => void; onCopy?: () => void; onReport?: () => void;
 }) {
-  const menuHeight = 8 + ROW * (onCopy ? 2 : 1), screenHeight = window.innerHeight;
+  const menuHeight = 8 + ROW * (1 + Number(!!onCopy) + Number(!!onReport)), screenHeight = window.innerHeight;
   const height = Math.min(bubble.height, screenHeight - BAR.height - menuHeight - 2 * GAP - 2 * EDGE);
   const top = Math.min(Math.max(bubble.top, EDGE + BAR.height + GAP), screenHeight - EDGE - menuHeight - GAP - height);
   const side = (width: number) => Math.min(Math.max(mine ? bubble.right - width : bubble.left, column.left + EDGE), column.right - EDGE - width);
@@ -319,8 +322,25 @@ function MessageMenu({ mine, bubble, column, own, children, onClose, onReact, on
     <div className="chat-menu-list" style={{ left: side(180), top: top + height + GAP }}>
       <button type="button" onClick={onReply}>답장<Icon d={REPLY} size={20} /></button>
       {onCopy && <button type="button" onClick={onCopy}>복사<Icon d={COPY} size={20} /></button>}
+      {onReport && <button type="button" onClick={onReport}>알리기<Icon d={TELL} size={20} /></button>}
     </div>
   </>}</Overlay>;
+}
+
+/** Tells the operators about a message. Who told is shown to nobody. */
+function TellWindow({ onClose, onTell }: { onClose: () => void; onTell: (reason: ReportReason) => Promise<unknown> }) {
+  const [reason, setReason] = useState<ReportReason>("privacy"), [busy, setBusy] = useState(false), [trouble, setTrouble] = useState("");
+  async function tell() {
+    setBusy(true); setTrouble("");
+    try { await onTell(reason); } catch (failure) { setTrouble(reasonOf(failure, "알리지 못했어요. 다시 눌러 주세요.")); setBusy(false); }
+  }
+  return <Overlay className="chat-tell" label="이 메시지를 알릴까요?" onClose={onClose}>{leave => <div>
+    <h2>어떤 점이 걱정되나요?</h2>
+    <p>운영자가 읽어 보고, 문제가 있으면 메시지를 가려요. 누가 알렸는지는 아무에게도 보이지 않아요.</p>
+    <div role="radiogroup" aria-label="알리는 까닭">{(Object.keys(REPORT_REASONS) as ReportReason[]).map(key => <label key={key}><input type="radio" name="reason" checked={reason === key} disabled={busy} onChange={() => setReason(key)} /><span>{REPORT_REASONS[key]}</span></label>)}</div>
+    {trouble && <p className="chat-tell-trouble" role="alert">{trouble}</p>}
+    <div><button type="button" disabled={busy} onClick={leave}>취소</button><button type="button" disabled={busy} onClick={() => void tell()}>{busy ? "알리는 중…" : "알리기"}</button></div>
+  </div>}</Overlay>;
 }
 
 /** A photo comes up out of its bubble, and is put away by the button or by pulling it down. */
@@ -414,7 +434,7 @@ function boxAtRest(bubble: HTMLElement, mine: boolean) {
 
 export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   pcSide?: React.ReactNode;
-  user: { id: string; username: string }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
+  user: { id: string; username: string; chatOff?: true }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
 }) {
   const client = useMemo(() => demo ? previewChat(user) : serverChat(user.id), [demo, user.id, user.username]);
   const { room, error, outbox, clock, loadOlder, send, react, retry } = useRoom(client, user.id, onAccountChanged);
@@ -430,6 +450,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [picked, setPicked] = useState<{ url: string; width: number; height: number } | null>(null);
   const [notice, setNotice] = useState("");
+  const [telling, setTelling] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect; onCopy?: () => void } | null>(null);
   const [viewed, setViewed] = useState<{ entry: Entry; from: DOMRect } | null>(null);
   /** Reading further up: the way back down, and who has written in the meantime. */
@@ -628,7 +649,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   };
   const { release, ...swipe } = useSwipe(id => {
     const message = room?.messages.find(item => item.id === id);
-    if (message) answer(message);
+    if (message && !message.hidden && !user.chatOff) answer(message);
   });
   const openMenu = (via: "hold" | "tools", entry: Entry, mine: boolean, bubble: HTMLElement) => {
     release();
@@ -652,23 +673,24 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
             <div className="chat-lines">
               {!group.mine && <span className="chat-name">{nameOf(group.userId)}</span>}
               {group.entries.map((entry, index) => {
-                const last = index === group.entries.length - 1, real = !entry.outgoing;
+                const last = index === group.entries.length - 1, real = !entry.outgoing, live = real && !entry.hidden && !user.chatOff;
                 return <div key={entry.key} className="chat-line" data-key={entry.key} data-id={entry.id || undefined} data-waiting={entry.outgoing ? "" : undefined}>
                   {real && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
                   <div className="chat-row">
                     <Bubble entry={entry} mine={group.mine} tail={index === 0} found={found?.id === entry.id} nameOf={nameOf} src={srcOf(entry)} now={now}
-                      onHold={real ? node => openMenu("hold", entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
+                      onHold={live ? node => openMenu("hold", entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
                       onQuote={() => find(entry.replyTo!.id)} />
                     {real && last && <time className="chat-time" dateTime={new Date(entry.createdAt).toISOString()}>{clockOf(entry.createdAt)}</time>}
-                    {real && <span className="chat-tools">
+                    {live && <span className="chat-tools">
                       <button type="button" aria-label="반응 남기기" onClick={event => openMenu("tools", entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
                       <button type="button" aria-label="답장하기" onClick={() => answer(entry)}><Icon d={REPLY} size={18} /></button>
+                      {!group.mine && <button type="button" aria-label="운영자에게 알리기" onClick={() => setTelling(entry.id)}><Icon d={TELL} size={18} /></button>}
                     </span>}
                     {entry.outgoing?.failed && <button type="button" className="chat-again" onClick={() => send(entry.outgoing!, setNotice)}>다시 보내기</button>}
                   </div>
                   {entry.reactions.length > 0 && <div className="chat-reactions">
                     {reactionsOf(entry).map(([kind, who]) => <Reaction key={kind} kind={kind} who={who.length} own={who.includes(user.id)} names={who.map(nameOf).join(", ")}
-                      moving={moving} landing={() => flight.current?.key === entry.key && flight.current.kind === kind} onPress={() => void react(entry, kind, setNotice)} />)}
+                      moving={moving} landing={() => flight.current?.key === entry.key && flight.current.kind === kind} onPress={() => { if (!user.chatOff) void react(entry, kind, setNotice); }} />)}
                   </div>}
                 </div>;
               })}
@@ -679,11 +701,11 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
     </div>
     <div className="chat-below">
       <button type="button" className={`chat-down${unread ? " news" : ""}`} data-on={away || !!unread || undefined} inert={!away && !unread} aria-label={unread ? `${nameOf(unread.userId)}의 새 메시지 보기` : "맨 아래로"} onClick={toEnd}>
-        {unread && <><Avatar username={people.get(unread.userId)?.username} userId={unread.userId} size={28} /><b>{nameOf(unread.userId)}</b><span>{unread.text ?? "사진"}</span></>}
+        {unread && <><Avatar username={people.get(unread.userId)?.username} userId={unread.userId} size={28} /><b>{nameOf(unread.userId)}</b><span>{unread.text ?? (unread.hidden ? HIDDEN_QUOTE : "사진")}</span></>}
         <Icon d={DOWN} size={unread ? 22 : 24} width={2.4} />
       </button>
     </div>
-    <form className="chat-input" onSubmit={event => { event.preventDefault(); submit(); }}>
+    {user.chatOff ? <p className="chat-input chat-read-only">{CHAT_OFF_MESSAGE}</p> : <form className="chat-input" onSubmit={event => { event.preventDefault(); submit(); }}>
       {notice && <p className="chat-notice" role="alert">{notice}</p>}
       {picked ? <div className="chat-picked">
         <button type="button" className="chat-key" aria-label="사진 빼기" onClick={() => setPicked(null)}><Icon d={CROSS} /></button>
@@ -704,7 +726,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
         </div>
       </>}
       <input ref={file} type="file" accept="image/*" hidden onChange={event => { void pick(event.target.files?.[0]); event.target.value = ""; }} />
-    </form>
+    </form>}
     {menu && <MessageMenu {...menu} own={menu.entry.reactions.find(reaction => reaction.userId === user.id)?.kind} onClose={() => setMenu(null)}
       onReact={(kind, from) => {
         const { entry } = menu, had = entry.reactions.some(reaction => reaction.userId === user.id && reaction.kind === kind);
@@ -712,9 +734,10 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
         if (!had) flight.current = { key: entry.key, kind, from };
         void react(room!.messages.find(message => message.id === menu.entry.id) ?? entry, kind, setNotice);
       }}
-      onReply={() => answer(menu.entry)}>
+      onReply={() => answer(menu.entry)} onReport={menu.mine ? undefined : () => { setTelling(menu.entry.id); setMenu(null); }}>
       {style => <Bubble entry={menu.entry} mine={menu.mine} nameOf={nameOf} src={srcOf(menu.entry)} now={now} style={style} />}
     </MessageMenu>}
+    {telling !== null && <TellWindow onClose={() => setTelling(null)} onTell={async reason => { await client.report(telling, reason); setTelling(null); setNotice("운영자에게 알렸어요."); }} />}
     {viewed?.entry.photo && <PhotoViewer {...viewed} src={srcOf(viewed.entry)} name={nameOf(viewed.entry.userId)} now={now} onClose={() => setViewed(null)} />}
     </div>
     {pcSide && <aside className="pc-rail">{pcSide}</aside>}

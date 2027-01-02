@@ -117,7 +117,7 @@ test('player and administrator preview share the wider machine and capped DPR wi
   await expect(page.getByRole('button', { name: '뽑기 시작', exact: true })).toBeEnabled();
   await fullWidth(page);
   await page.goto('/#/preview/admin');
-  await expect(page.getByText('운영 화면 미리보기', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^연습용 화면이에요/)).toBeVisible();
   await page.evaluate(() => { location.hash = '/preview/play/claw'; });
   await expect(page.getByRole('button', { name: '테스트 시작', exact: true })).toBeEnabled();
   await fullWidth(page);

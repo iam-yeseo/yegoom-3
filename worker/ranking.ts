@@ -1,3 +1,4 @@
+import { CATCHMIND_ROUND, PAID_FOR } from './ledger-source';
 import type { ArtKey } from '../shared/characters';
 import { RANKING_RULES, ROUND_SCORE_PREFIXES, isRankingPeriod, rankingRange, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
 import { summarizeRanking, type RankingCursor } from '../shared/ranking-summary';
@@ -8,7 +9,7 @@ export class RankingError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 interface ScoreRow { id: string; user_id: string; amount: number; reason: string; reference: string; created_at: string; game_date: string | null }
-interface PlayerRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
+interface PlayerRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string; rank_hidden: number }
 
 /** Cursor `createdAt|id`, newest first; both parts come from a previous response. */
 function parseCursor(value: string | null): RankingCursor | null {
@@ -28,10 +29,10 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
   const [scores, players] = await Promise.all([
     db.prepare(`SELECT l.id, l.user_id, l.amount, l.reason, l.reference, l.created_at, r.round_date AS game_date
       FROM ledger l LEFT JOIN catchmind_rounds r
-        ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+        ON r.id = ${CATCHMIND_ROUND}
       WHERE l.currency = 'score' AND l.week_start IN (SELECT value FROM json_each(?))`)
       .bind(JSON.stringify(weeksOverlapping(rankingRange(period, today)))).all<ScoreRow>(),
-    db.prepare(`SELECT u.id, u.username, u.display_name, u.character, u.active, u.role,
+    db.prepare(`SELECT u.id, u.username, u.display_name, u.character, u.active, u.role, u.rank_hidden,
         CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM users u LEFT JOIN user_photos p ON p.user_id = u.id ORDER BY u.username`).all<PlayerRow>(),
   ]);
@@ -39,7 +40,7 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
     scores.results.map(row => ({ id: row.id, userId: row.user_id, amount: row.amount, reason: row.reason,
       reference: row.reference, createdAt: row.created_at, catchmindRoundDate: row.game_date })),
     players.results.map(row => ({ id: row.id, username: row.username, displayName: row.display_name, character: row.character,
-      photoVersion: row.photo_version, active: row.active === 1, role: row.role })),
+      photoVersion: row.photo_version, active: row.active === 1, role: row.role, hidden: row.rank_hidden === 1 })),
     cursor, now.toISOString());
 }
 
@@ -47,9 +48,9 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
 // YYYY-MM-DD and another colon have a game date in its reference.
 const datePattern = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]';
 const roundDateCases = ROUND_SCORE_PREFIXES.map(prefix =>
-  `WHEN substr(l.reference, 1, ${prefix.length}) = '${prefix}' AND substr(l.reference, ${prefix.length + 1}, 11) GLOB '${datePattern}:' THEN substr(l.reference, ${prefix.length + 1}, 10)`).join('\n');
+  `WHEN substr(${PAID_FOR}, 1, ${prefix.length}) = '${prefix}' AND substr(${PAID_FOR}, ${prefix.length + 1}, 11) GLOB '${datePattern}:' THEN substr(${PAID_FOR}, ${prefix.length + 1}, 10)`).join('\n');
 
-export async function readRankingHistory(db: D1Database, period: unknown, before: string | null, now: Date):
+export async function readRankingHistory(db: D1Database, viewer: { id: string }, period: unknown, before: string | null, now: Date):
 Promise<Pick<RankingResponse, 'history' | 'nextBefore'>> {
   if (!isRankingPeriod(period)) throw new RankingError(400, 'INVALID_PERIOD', '랭킹 기간을 확인해 주세요.');
   const cursor = parseCursor(before);
@@ -63,11 +64,11 @@ Promise<Pick<RankingResponse, 'history' | 'nextBefore'>> {
     SELECT l.id, l.week_start, l.user_id, u.username, u.display_name, l.amount, l.reason, l.reference, l.created_at,
       COALESCE(r.round_date, CASE ${roundDateCases} ELSE date(l.created_at, '+9 hours') END) AS game_date
     FROM ledger l
-    LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+    LEFT JOIN catchmind_rounds r ON r.id = ${CATCHMIND_ROUND}
     LEFT JOIN users u ON u.id = l.user_id
-    WHERE l.currency = 'score' AND (l.created_at, l.id) < (?, ?) AND game_date BETWEEN ? AND ?
+    WHERE l.currency = 'score' AND (l.created_at, l.id) < (?, ?) AND game_date BETWEEN ? AND ? AND (u.rank_hidden IS NOT 1 OR u.id = ?)
     ) ${byWeek} ORDER BY created_at DESC, id DESC LIMIT ?`)
-    .bind(cursor.createdAt, cursor.id, range.start, range.end, ...weeks, RANKING_RULES.historyPageSize + 1)
+    .bind(cursor.createdAt, cursor.id, range.start, range.end, viewer.id, ...weeks, RANKING_RULES.historyPageSize + 1)
     .all<ScoreRow & { username: string | null; display_name: string | null; game_date: string }>();
   const history: RankingHistoryEntry[] = result.results.slice(0, RANKING_RULES.historyPageSize).map(row => ({
     id: row.id, userId: row.user_id, username: row.username ?? '', displayName: row.display_name ?? '',

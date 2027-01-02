@@ -98,10 +98,10 @@ test('예기요 · open the lowest menu first, replay, inspect the four stocks a
 test('예기요 · weekend rest, Monday opening and card sheet on a 320px phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, '2026-12-26');
-  await expect(page.getByText('토 · 일 정기 휴무')).toBeVisible();
+  await expect(page.getByText('오늘은 쉬는 날이에요')).toBeVisible();
   await expect(page.locator('.snack-menu-row')).toHaveCount(0);
   await fits(page);
-  await button(page, '월요일 영업 미리보기').click();
+  await button(page, '다음 영업일 미리보기').click();
   await expect(page.locator('.page-note')).toContainText('12월 28일');
   await page.locator('.snack-menu-row').first().click();
   await expect(page.getByRole('dialog', { name: '카드 선택' })).toBeVisible();

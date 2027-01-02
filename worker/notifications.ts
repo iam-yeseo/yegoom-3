@@ -1,9 +1,11 @@
-import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { NOTIFICATION_RULES, type AppNotification, type NotificationKind, type NotificationPayload, type NotificationPeek, type NotificationSummary, type NotificationsResponse } from '../shared/notifications';
+import { POST_RULES } from '../shared/posts';
 
 export class NotificationError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
+/** A post as it is stored (worker/posts.ts). */
+export interface PostRow { id: string; title: string; summary: string; lines_json: string; at: number; pinned: number }
 interface Row { id: number; actor_id: string | null; payload_json: string; created_at: string }
 
 /** Rows this reader may see: everyone's news plus the ones addressed to them. */
@@ -50,8 +52,9 @@ export function notifyPrize(db: D1Database, kind: 'lotto' | 'speetto', payoutRef
  * capped unread count plus the notices the toast may actually show (another
  * player's prize, vault and quiz news, a delivery, an administrator's notice or my own achievement, from the
  * last ten minutes). Carrying only those keeps a busy day of game and market
- * news from pushing a win out of the window, and keeps this read small. */
-export async function readNotificationSummary(db: D1Database, userId: string, now: Date): Promise<NotificationSummary> {
+ * news from pushing a win out of the window, and keeps this read small.
+ * The operators' posts (worker/posts.ts) ride along: the newest ones and every pinned one. */
+export async function readNotificationSummary(db: D1Database, userId: string, now: Date): Promise<{ notifications: NotificationSummary; posts: PostRow[] }> {
   // Own achievements get their own window, so a first visit that completes
   // several cannot push another player's prize out of the toast queue.
   const since = new Date(now.getTime() - NOTIFICATION_RULES.toastMs).toISOString();
@@ -70,12 +73,15 @@ export async function readNotificationSummary(db: D1Database, userId: string, no
         SELECT * FROM (SELECT n.id, n.actor_id, n.payload_json, n.created_at FROM notifications n
           WHERE n.user_id = ? AND n.kind = 'achievement' AND n.created_at > ? AND n.created_at <= ?
           ORDER BY n.created_at DESC, n.id DESC LIMIT ?)
-        ORDER BY created_at DESC, id DESC)) AS recent`)
+        ORDER BY created_at DESC, id DESC)) AS recent,
+    (SELECT json_group_array(json_object('id', id, 'title', title, 'summary', summary, 'lines_json', lines_json, 'at', at, 'pinned', pinned))
+      FROM (SELECT * FROM (SELECT * FROM posts WHERE deleted_at IS NULL AND at <= ? ORDER BY at DESC LIMIT ?)
+        UNION SELECT * FROM posts WHERE deleted_at IS NULL AND at <= ? AND pinned = 1)) AS posts`)
     .bind(userId, userId, NOTIFICATION_RULES.unreadCap, userId,
       userId, since, until, userId, NOTIFICATION_RULES.recentLimit,
-      userId, since, until, NOTIFICATION_RULES.recentLimit)
-    .first<{ unread: number; recent: string }>();
-  return { unread: row?.unread ?? 0, recent: JSON.parse(row?.recent ?? '[]') as AppNotification[] };
+      userId, since, until, NOTIFICATION_RULES.recentLimit, now.getTime(), POST_RULES.shown, now.getTime())
+    .first<{ unread: number; recent: string; posts: string }>();
+  return { notifications: { unread: row?.unread ?? 0, recent: JSON.parse(row?.recent ?? '[]') as AppNotification[] }, posts: JSON.parse(row?.posts ?? '[]') as PostRow[] };
 }
 
 /** Cursor `createdAt|id`, newest first, from a previous page. */
@@ -119,22 +125,4 @@ export async function peekNotifications(db: D1Database, userId: string): Promise
 export async function notificationsRoute(db: D1Database, user: { id: string }, method: string, before: string | null, now: Date): Promise<NotificationsResponse> {
   if (method !== 'GET') throw new NotificationError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   return readNotifications(db, user.id, before, now);
-}
-
-/** `POST /api/admin/notifications` — one notice to every player. */
-export async function sendAdminNotification(db: D1Database, admin: AdminGrant, input: Record<string, unknown>, now: Date): Promise<NotificationSummary> {
-  const title = typeof input.title === 'string' ? input.title.trim() : '';
-  const body = typeof input.body === 'string' ? input.body.trim() : '';
-  if (!title || title.length > NOTIFICATION_RULES.titleMax) {
-    throw new NotificationError(400, 'INVALID_TITLE', `제목은 1~${NOTIFICATION_RULES.titleMax}자로 써 주세요.`);
-  }
-  if (body.length > NOTIFICATION_RULES.bodyMax) {
-    throw new NotificationError(400, 'INVALID_BODY', `내용은 ${NOTIFICATION_RULES.bodyMax}자까지 쓸 수 있어요.`);
-  }
-  const createdAt = now.toISOString();
-  const result = await db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, payload_json, created_at, reference)
-    SELECT 'admin', 'all', ?, ?, ? WHERE ${ADMIN_GRANT_SQL}`).bind(JSON.stringify({ kind: 'admin', title, body }),
-      createdAt, `admin:${createdAt}`, ...grantBindings(admin)).run();
-  if (!result.meta.changes) await requireAdminGrant(db, admin);
-  return { unread: 0, recent: [] };
 }

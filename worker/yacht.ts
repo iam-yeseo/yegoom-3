@@ -1,6 +1,6 @@
 import { PLAY_RULES, YACHT_RULES, playClosed } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
-import { GAME_OFF_MESSAGE } from '../shared/game-switches';
+import { closedMessage } from '../shared/guides';
 import type { CatchmindPlayer } from '../shared/types';
 import {
   moveYacht, startYacht, yachtResults, YachtRuleError, yachtSummary,
@@ -57,7 +57,7 @@ async function load(db: D1Database): Promise<YachtState> {
   const game = gameOf(game_json, players);
   // As in Bingo, reopening gives the current player ten uninterrupted minutes.
   // The switch never rewrites the stored roll or its actual timestamp.
-  if (game?.status === 'playing' && enabled === 1) game.lastActionAt = sinceResume(game.lastActionAt, updated_at);
+  if (game?.status === 'playing' && enabled === 1) game.lastActionAt = sinceResume('yacht', game.lastActionAt, updated_at);
   return { version, enabled: enabled !== 0, players, game };
 }
 
@@ -82,11 +82,12 @@ async function save(db: D1Database, user: Actor, state: YachtState, game: YachtG
   ];
   if (game.status === 'ended') {
     for (const entry of yachtResults(game)) {
-      if (!entry.points) continue;
-      statements.push(db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        SELECT ?, ?, 'score', ?, ?, ?, ?, ? WHERE ${guard}`)
-        .bind(crypto.randomUUID(), entry.userId, entry.points, `야추다이스 ${entry.rank}등`,
-          `yacht:${game.id}:${entry.userId}:score`, at, weekStart(now), token));
+      for (const [currency, amount] of [['score', entry.points], ['gold', entry.gold]] as const) {
+        if (amount) statements.push(db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`)
+          .bind(crypto.randomUUID(), entry.userId, currency, amount, `야추다이스 ${entry.rank}등`,
+            `yacht:${game.id}:${entry.userId}:${currency}`, at, currency === 'score' ? weekStart(now) : null, token));
+      }
     }
   } else if (scored && game.turnId && game.turnId !== user.id && state.players.some(player => player.id === game.turnId)) {
     // A proxy who recorded the previous card is already here for their own turn.
@@ -115,7 +116,7 @@ export async function yachtRoute(db: D1Database, user: Actor, action: string | u
   if (user.role !== 'player') throw cannotPlay();
   const state = await load(db);
   if (!state.players.some(player => player.id === user.id)) throw cannotPlay();
-  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', closedMessage('yacht', 'off'));
   if (playClosed(time)) throw new YachtError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   if (input?.version !== state.version) throw changed();
 

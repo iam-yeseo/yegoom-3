@@ -1,4 +1,4 @@
-import { quizPeople, type QuizCategory, type QuizEntry, type QuizLevel, type QuizResponse, type QuizResult } from "../../shared/quiz";
+import { quizPeople, quizRulesOf, type QuizCategory, type QuizEntry, type QuizLevel, type QuizResponse, type QuizResult } from "../../shared/quiz";
 import { Avatar, Coin, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { PersonRow } from "../components/Page";
 import { gold, LEVEL_TONE } from "./format";
@@ -37,16 +37,16 @@ const did = ({ answer, seconds, cut }: QuizEntry, right: number) => answer === n
 /** Everyone who opened the question, right or wrong, and what each really got. */
 export function QuizPeople({ result, viewer }: { result: QuizResult; viewer: string }) {
   const name = useDisplayNameByIdLookup(), username = useUsernameByIdLookup();
-  const { winners, entries, total, score } = result;
+  const { winners, entries, total, score } = result, { carry } = quizRulesOf(result);
   return <section className="card tab-card quiz-people" aria-label="참가자">
     <div className="tab-card-head">
       <h2>{entries.length ? `참가자 ${entries.length}명` : "아무도 풀지 않았어요"}</h2>
-      {winners ? <b className="tab-chip mint">{gold(total)} · {score}점</b> : <b className="tab-chip yellow">{gold(total)} 이월</b>}
+      {winners ? <b className="tab-chip mint">{gold(total)} · {score}점</b> : <b className="tab-chip yellow">{gold(total)}{carry && " 이월"}</b>}
     </div>
-    {!winners && entries.length > 0 && <p className="quiz-note">맞힌 사람이 없어서 상금이 다음 문제로 넘어가요.</p>}
+    {!winners && entries.length > 0 && <p className="quiz-note">{carry ? "맞힌 사람이 없어서 상금이 다음 문제로 넘어가요." : "맞힌 사람이 없어서 상금은 사라졌어요."}</p>}
     {entries.length > 0 && <ul className="person-list">{entries.map(entry => <PersonRow key={entry.userId} userId={entry.userId} username={username(entry.userId) ?? undefined}
       name={name(entry.userId, entry.displayName)} detail={did(entry, result.answer)} me={entry.userId === viewer}
-      side={entry.gold || entry.points ? <span className="quiz-gain"><b>+{gold(entry.gold)}</b>{entry.points > 0 && <small>+{entry.points}점</small>}</span> : undefined} />)}</ul>}
+      side={entry.gold || entry.points ? <span className="quiz-gain">{entry.gold > 0 && <b>+{gold(entry.gold)}</b>}{entry.points > 0 && <small>+{entry.points}점</small>}</span> : undefined} />)}</ul>}
   </section>;
 }
 

@@ -1,5 +1,4 @@
-import { playCloseAt } from './balance';
-import type { SoloHours } from './operation-settings';
+import { playCloseAt, type SoloHours } from './balance';
 
 // All times are milliseconds. Slot boundaries use KST wall time, while baking,
 // cooling and patience share the saved, pauseable clock of one session.

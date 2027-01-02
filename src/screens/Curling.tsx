@@ -10,10 +10,8 @@ import { STAGE } from "../curling/render";
 import { anim, reduced } from "../motion";
 import { SoundIcon } from "../components/SoundIcon";
 
-const { tries, gold } = ARCADE_RULES.curling;
+const { tries } = ARCADE_RULES.curling;
 const TOP = CURLING_ZONES[0].points;
-/** "빨간 원 안 10점 · 빨간 원에 걸침 8점 · …" */
-const ZONE_TEXT = CURLING_ZONES.map(zone => `${zone.label} ${zone.points}점`).join(" · ");
 
 /** What the player reads after each stone: what happened, then how to adjust. */
 export function stoneCopy(result: ThrowResult, points = 0): { title: string; detail: string; good: boolean } {
@@ -42,18 +40,6 @@ const COPY: ArcadeCopy = {
   nothing: "하우스에 남은 스톤이 없었어요.",
   resultTitle: (made, points) => (points === tries * TOP ? "퍼펙트 엔드!" : made ? `${points ? `${points}점 · ` : ""}스톤 ${made}개 안착!` : "스톤 0개 안착"),
   resultLine: (made, points) => (points >= tries * 6 ? "얼음을 읽는 눈이 생겼어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음 엔드에서는 한 칸 더 가운데로! 연습 모드로 힘 조절을 다듬어 보세요." : "스톤들이 전부 산책을 나갔어요. 다음 엔드에서 만회해요!"),
-  guide: hours => <>
-    <ol className="rule-list">
-      <li>얼음 위를 누르거나 끌어서 <strong>방향</strong>을 먼저 정해요. 점선이 스톤이 나갈 방향이에요. ◀ ▶ 버튼으로 조금씩 옮길 수도 있어요.</li>
-      <li>스톤을 잡고 위로 쓸어 올리다가 손을 떼면 밀려 나가요. 손을 떼기 직전에 빠를수록 멀리 가요.</li>
-      <li>스톤이 미끄러지는 동안 <strong>얼음을 손가락으로 문지르면</strong>(스위핑) 덜 느려져서 조금 더 멀리 가요. 약하게 밀었을 때 살리는 용도예요. 너무 세게 민 스톤은 되돌릴 수 없어요.</li>
-      <li>스톤은 그대로 남아요. 먼저 놓은 스톤이 길을 막기도 하고, 부딪혀서 밀려나기도 해요.</li>
-      <li>호그 라인(빨간 선)을 못 넘거나, 뒤로 지나가거나, 옆 벽에 닿은 스톤은 치워져요.</li>
-      <li>스톤 {tries}개를 다 민 뒤, 하우스(동그란 과녁)에 놓인 스톤마다 <strong>가운데에 가까울수록 높은 점수</strong>를 받아요.</li>
-      <li>{ZONE_TEXT}. 스톤 한가운데가 원 안에 있으면 “안”, 가장자리만 닿아 있으면 “걸침”이에요.</li>
-    </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 엔드가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. 스톤 {tries}개를 다 밀면 한 번에 기록되고, 스톤이 놓인 자리의 점수를 모두 더해 받아요(한 엔드 최대 {tries * TOP}점). 골드는 하우스에 남은 스톤 1개마다 {gold}G예요. 중간에 나가면 미완료로 끝나요.</p>
-  </>,
 };
 
 export function Curling(props: ArcadeScreenProps) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sinceResume } from '../worker/game-switches';
-import { SWITCHES, SWITCH_GAMES, SWITCH_SHOP, blockedWhileOff, isSwitchGame, isSwitchId, switchGameForPath, switchGameName, switchShopForPath } from '../shared/game-switches';
+import { SWITCHES, SWITCH_GAMES, SWITCH_PREDICTIONS, SWITCH_SHOP, blockedWhileOff, isSwitchGame, isSwitchId, switchGameForPath, switchGameName, switchShopForPath } from '../shared/game-switches';
 
 describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
@@ -58,10 +58,10 @@ describe('game on/off switches', () => {
 
   it('switches what the shop sells apart from the games: no new purchase, but a bought ticket can still be scratched', () => {
     expect(SWITCH_SHOP.map(item => item.id)).toEqual(['lotto', 'speetto', 'slot', 'tag', 'kuji']);
-    expect(new Set(SWITCHES.map(item => item.id)).size).toBe(SWITCH_GAMES.length + SWITCH_SHOP.length);
+    expect(new Set(SWITCHES.map(item => item.id)).size).toBe(SWITCH_PREDICTIONS.length + SWITCH_GAMES.length + SWITCH_SHOP.length);
     expect(switchGameName('tag')).toBe('별명 태그 뽑기');
     for (const { id } of SWITCH_SHOP) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
-    for (const other of ['shop', 'stock', 'wake', '', null]) expect(isSwitchId(other)).toBe(false);
+    for (const other of ['shop', 'stock', 'prediction', '', null]) expect(isSwitchId(other)).toBe(false);
     for (const [path, product] of [['/api/shop/kuji', 'kuji'], ['/shop/kuji', 'kuji'], ['/api/shop/lotto', 'lotto'], ['/api/shop/speetto', 'speetto'], ['/api/shop/speetto/reveal', 'speetto'],
       ['/api/shop/slot', 'slot'], ['/api/shop/tag', 'tag'], ['/shop/tag/inventory', 'tag']] as const) expect(switchShopForPath(path), path).toBe(product);
     // Wearing or evolving a tag is not a purchase.
@@ -75,10 +75,9 @@ describe('game on/off switches', () => {
 
   it('counts a turn wait from the moment the game was switched back on, when that is later', () => {
     const start = Date.parse('2026-12-15T03:00:00Z');
-    expect(sinceResume(start, null)).toBe(start);
-    expect(sinceResume(start, undefined)).toBe(start);
-    expect(sinceResume(start, '2026-12-15T02:00:00.000Z')).toBe(start);
-    expect(sinceResume(start, '2026-12-15T04:30:00.000Z')).toBe(Date.parse('2026-12-15T04:30:00Z'));
-    expect(sinceResume(start, 'not a time')).toBe(start);
+    expect(sinceResume('bingo', start, null)).toBe(start);
+    expect(sinceResume('bingo', start, undefined)).toBe(start);
+    expect(sinceResume('bingo', start, '2026-12-15T02:00:00.000Z')).toBe(start);
+    expect(sinceResume('bingo', start, '2026-12-15T04:30:00.000Z')).toBe(Date.parse('2026-12-15T04:30:00Z'));
   });
 });

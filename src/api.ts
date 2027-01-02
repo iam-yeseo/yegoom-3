@@ -20,11 +20,13 @@ import type {
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
-  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationPeek, NotificationsResponse, NotificationSummary,
+  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationPeek, NotificationsResponse,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { GuestEntry, GuestPage } from "../shared/guestbook";
+import type { Report, ReportAction, ReportKind, ReportReason } from "../shared/reports";
 import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
 import type { NoticesReadResponse } from "../shared/notices";
+import type { OpsPost, PostInput } from "../shared/posts";
 import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
 import { BINGO_RULES, type ArcadeGame } from "../shared/balance";
 import type { RankingPeriod } from "../shared/ranking-periods";
@@ -32,7 +34,9 @@ import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
-import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { AccountRecords, AccountsResponse } from "../shared/accounts";
+import type { AdminState } from "../shared/admin";
+import type { ConsoleHistory, ConsoleSave } from "../shared/console";
 import type { SwitchId } from "../shared/game-switches";
 import type { OlympicDayResult, OlympicFinishResponse, OlympicStartInput, OlympicStartResponse, OlympicsState } from "../shared/olympics/types";
 import type { PushPreferences, PushSettingsResponse, PushSubscriptionInput } from "../shared/push";
@@ -228,19 +232,18 @@ export const api = {
     accountRequest<{ location: CommutePoint | null }>(owner, "/admin/commute-location", { signal })),
   saveCommuteLocation: (owner: string, point: CommutePoint) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
     accountRequest<{ location: CommutePoint }>(owner, "/admin/commute-location", { method: "PUT", signal, body: JSON.stringify(point) })),
-  saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
-    method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
-  }),
-  saveOperation: ({ target, ...update }: import("../shared/operation-settings").OperationUpdate, expectedUserId: string) =>
-    request<AdminState>(`/admin/operations/${target}`, { method: "PUT", body: JSON.stringify({ ...update, expectedUserId }) }),
-  saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
-    method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
-  }),
+  saveSettings: (owner: string, input: ConsoleSave) => accountRequest<AdminState>(owner, "/admin/settings", { method: "PUT", body: JSON.stringify({ ...input, expectedUserId: owner }) }),
+  cancelSettings: (owner: string, changeId: string) => accountRequest<AdminState>(owner, `/admin/settings/${encodeURIComponent(changeId)}`, { method: "DELETE", body: JSON.stringify({ expectedUserId: owner }) }),
+  adminHistory: (owner: string, { before, kind }: { before?: string | null; kind?: string }) =>
+    accountRequest<ConsoleHistory>(owner, `/admin/history?${new URLSearchParams({ ...(before ? { before } : {}), ...(kind ? { kind } : {}) })}`),
+  accounts: (owner: string) => accountRequest<AccountsResponse>(owner, "/admin/accounts"),
+  accountRecords: (owner: string, id: string, { currency, before }: { currency?: string; before?: string | null }) =>
+    accountRequest<AccountRecords>(owner, `/admin/accounts/${encodeURIComponent(id)}/records?${new URLSearchParams({ ...(currency ? { currency } : {}), ...(before ? { before } : {}) })}`),
+  /** One account, "everyone", or a new one when there is no ID yet. */
+  changeAccount: (owner: string, id: string, change: object) =>
+    accountRequest<AccountsResponse>(owner, `/admin/accounts${id && `/${encodeURIComponent(id)}`}`, { method: "POST", body: JSON.stringify({ ...change, expectedUserId: owner }) }),
   saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
     method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
-  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string, previous: AdminBingoConfig) => request<AdminState>("/admin/bingo", {
-    method: "PUT", body: JSON.stringify({ ...config, previous, expectedUserId }),
-  }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),
   deleteProfilePhoto: (expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "DELETE", body: JSON.stringify({ expectedUserId }) }),
@@ -315,12 +318,17 @@ export const api = {
     accountRequest<GuestEntry>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}`, { method: "POST", signal, body: JSON.stringify({ text, requestId }) })),
   removeNote: (viewerId: string, roomId: string, id: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<{ ok: true }>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}/${id}/remove`, { method: "POST", signal, body: "{}" })),
+  reportNote: (viewerId: string, roomId: string, id: number, reason: ReportReason) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
   roomVisits: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<VisitList>(viewerId, "/myroom/visits", { signal })),
   visitRoom: (viewerId: string, roomId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<VisitAnswer>(viewerId, `/myroom/visits/${encodeURIComponent(roomId)}`, { signal })),
   reportedPhotos: (viewerId: string) => accountRequest<{ photos: ReportedPhoto[] }>(viewerId, "/admin/myroom/photos"),
   settlePhoto: (viewerId: string, id: string, remove: boolean) =>
     accountRequest<{ photos: ReportedPhoto[] }>(viewerId, `/admin/myroom/photos/${id}`, { method: "PUT", body: JSON.stringify({ remove, expectedUserId: viewerId }) }),
+  reports: (viewerId: string) => accountRequest<{ reports: Report[] }>(viewerId, "/admin/reports"),
+  settleReport: (viewerId: string, kind: ReportKind, id: number, action: ReportAction) =>
+    accountRequest<{ reports: Report[] }>(viewerId, `/admin/reports/${kind}/${id}`, { method: "PUT", body: JSON.stringify({ action, expectedUserId: viewerId }) }),
   /** The level the room is widened to, for the price that was shown. */
   expandRoom: (viewerId: string, level: number, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/expand", { method: "POST", signal, body: JSON.stringify({ level, gold }) })),
@@ -343,6 +351,8 @@ export const api = {
     : bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal => accountRequest<ChatReceipt>(viewerId, "/chat", { method: "POST", signal, body: JSON.stringify(input) })),
   reactToChat: (viewerId: string, id: number, kind: ChatReaction | null) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<ChatReceipt>(viewerId, `/chat/${id}/reaction`, { method: "PUT", signal, body: JSON.stringify({ kind }) })),
+  reportChat: (viewerId: string, id: number, reason: ReportReason) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/chat/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
   bingo: (viewerId: string, since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`, { signal })),
   bingoCreate,
@@ -389,8 +399,9 @@ export const api = {
   stockNews: (owner: string, before?: string) => accountRequest<StockNewsPage>(owner, `/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   tradeStock: (input: StockTradeInput, owner: string) => accountRequest<StockTradeResponse>(owner, "/stock/trade", { method: "POST", body: JSON.stringify(input) }),
   addMarketHoliday: (date: string, reason: string, expectedUserId: string) => request<AdminState>("/admin/market-holidays", { method: "POST", body: JSON.stringify({ date, reason, expectedUserId }) }),
-  sendNotice: (notice: { title: string; body: string }, owner: string) =>
-    accountRequest<NotificationSummary>(owner, "/admin/notifications", { method: "POST", body: JSON.stringify(notice) }),
+  posts: (owner: string) => accountRequest<{ posts: OpsPost[] }>(owner, "/admin/posts"),
+  savePost: (owner: string, post: PostInput) => accountRequest<{ posts: OpsPost[] }>(owner, "/admin/posts", { method: "POST", body: JSON.stringify(post) }),
+  removePost: (owner: string, id: string) => accountRequest<{ posts: OpsPost[] }>(owner, `/admin/posts/${id}`, { method: "DELETE", body: JSON.stringify({}) }),
   setStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }, owner: string) =>
     accountRequest<AdminState>(owner, "/admin/stock/ai", { method: "PUT", body: JSON.stringify(setting) }),
   setStockNewsHidden: (id: string, hidden: boolean, owner: string) =>

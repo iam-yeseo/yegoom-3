@@ -409,7 +409,7 @@ describe('game linkage (PR 11)', () => {
     expect(usualTime(['08:42:02', '08:15:01', '08:09:00', '08:25:04'], 'commute')).toBe('08:20:03');
     for (const [answer, bp] of [['08:00:00', 800], ['08:30:00', 0], ['09:00:00', -800], ['06:00:00', 3000], ['11:00:00', -3000]] as const) {
       expect(gameEffectBp('commute', answer, '08:30:00')).toBe(bp);
-      expect(commuteEffectBp(answer, 30600)).toBe(bp);
+      expect(commuteEffectBp(answer, 30600, '2026-12-01')).toBe(bp);
     }
     const article = gameArticle('commute', '08:00:00', '소은', '08:30:00', 800);
     expect(article.headline).toBe('[속보] 소은님 08시 00분 출근, 소니항공 들썩');

@@ -14,7 +14,7 @@ export function Attendance({ attendanceKey, gold, onBack }: {
   gold: number;
   onBack: () => void;
 }) {
-  const { today, days, claimed, cycleDay, reward, monthCount, canClaim, claim, loadMonth } = useAttendance(attendanceKey);
+  const { today, days, claimed, cycleDay, reward, monthCount, canClaim, resting, claim, loadMonth } = useAttendance(attendanceKey);
   const gift = useLaunchGift();
   const root = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
@@ -95,21 +95,21 @@ export function Attendance({ attendanceKey, gold, onBack }: {
         {error && <p className="form-message error" role="alert">{error}</p>}
         {gift.available && !busy && <button className="attendance-gift-button" type="button" onClick={gift.openGift}>선물 받기</button>}
         <section className="card tab-card streak-card">
-          <div className="tab-card-head"><h2>오늘은 {cycleDay}일째, {reward}G</h2>{cycleDay !== ATTENDANCE_RULES.cycleLength && <span>{ATTENDANCE_RULES.cycleLength}일째 +{ATTENDANCE_RULES.cycleGold}G</span>}</div>
+          <div className="tab-card-head"><h2>오늘은 {cycleDay}일째, {reward}G</h2>{cycleDay !== ATTENDANCE_RULES.cycleLength && <span>{ATTENDANCE_RULES.cycleLength}일째 +{ATTENDANCE_RULES.gold.at(-1)}G</span>}</div>
           {label !== `${reward}G` && <p className="attendance-reward">오늘의 보상 · {label}</p>}
           <ol className="streak-path" aria-label={`${ATTENDANCE_RULES.cycleLength}일 출석 진행`}>
             {Array.from({ length: ATTENDANCE_RULES.cycleLength }, (_, i) => {
               const isDone = i < completed;
               const avail = canClaim && i + 1 === cycleDay;
               const last = i + 1 === ATTENDANCE_RULES.cycleLength;
-              return <li key={i} className={`streak-node ${isDone ? "done" : avail ? "avail" : last ? "bonus" : ""} ${claimed && i + 1 === cycleDay ? "today" : ""}`} aria-label={`${i + 1}일째 ${last ? ATTENDANCE_RULES.cycleGold : ATTENDANCE_RULES.dailyGold}G, ${isDone ? "출석 완료" : avail ? "출석 가능" : "출석 전"}`}>
+              return <li key={i} className={`streak-node ${isDone ? "done" : avail ? "avail" : last ? "bonus" : ""} ${claimed && i + 1 === cycleDay ? "today" : ""}`} aria-label={`${i + 1}일째 ${ATTENDANCE_RULES.gold[i]}G, ${isDone ? "출석 완료" : avail ? "출석 가능" : "출석 전"}`}>
                 <span aria-hidden="true">{isDone ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : avail ? "G" : i + 1}</span>
-                <small aria-hidden="true">{last ? ATTENDANCE_RULES.cycleGold : ATTENDANCE_RULES.dailyGold}</small>
+                <small aria-hidden="true">{ATTENDANCE_RULES.gold[i]}</small>
               </li>;
             })}
           </ol>
           {claimed && !busy ? <p className="attendance-done">오늘 출석했어요. +{reward}G 받음</p>
-            : !canClaim && !busy && <p className="page-note">운영자는 출석에 참여하지 않아요.</p>}
+            : !canClaim && !busy && <p className="page-note">{resting ? "오늘은 출석을 쉬는 날이에요. 이어 온 날은 그대로 있어요." : "운영자는 출석에 참여하지 않아요."}</p>}
         </section>
         {/* Pinned to the bottom of a phone; beside the calendar on a PC. */}
         {(canClaim || busy) && <BottomBar desktopInline label="출석">

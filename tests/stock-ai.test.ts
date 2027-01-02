@@ -6,7 +6,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
 import { dayItems, NEWS_SLOTS, type NewsRecord } from '../shared/stock-market';
-import { sendAdminNotification } from '../worker/notifications';
+import { postsRoute } from '../worker/posts';
 import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, runStockCron, setStockNewsHidden } from '../worker/stocks';
 import { reserveAiCall, settleAiCall } from '../worker/ai-budget';
 import { applyLimitDrafts, costMicroUsd, estimateMicroUsd, FORMATS, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
@@ -332,13 +332,14 @@ describe('shared AI reservations and administrator writes', () => {
     await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(admin.sessionHash).run();
     for (const write of [
       () => saveAiSettings(db, admin, { enabled: false, provider: 'anthropic' }, now),
-      () => sendAdminNotification(db, admin, { title: '공지' }, new Date(now)),
+      () => postsRoute(db, admin, '', 'POST', async () => ({ id: 'post-closed', title: '공지', summary: '요약', lines: [], at: null, pinned: false, push: true })),
       () => setStockNewsHidden(db, admin, 'notice', true, now),
       () => addMarketHoliday(db, admin, { date: next, reason: '휴장' }, now),
       () => removeMarketHoliday(db, admin, tomorrow, now),
     ]) await expect(write()).rejects.toMatchObject({ status: 403, code: 'ADMIN_ONLY' });
     expect(await db.prepare("SELECT value FROM stock_settings WHERE key = 'ai_enabled'").first('value')).toBe('1');
     expect(await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'admin'").first('n')).toBe(0);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM posts').first('n')).toBe(0);
     expect(await db.prepare("SELECT hidden FROM stock_news WHERE id = 'notice'").first('hidden')).toBe(0);
     expect((await db.prepare("SELECT date FROM market_holidays WHERE date IN (?, ?)").bind(tomorrow, next).all()).results).toEqual([{ date: tomorrow }]);
   });

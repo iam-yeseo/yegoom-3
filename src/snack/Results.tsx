@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { resolveSnack, SNACK_REQUESTS, snackFood, type SnackResult } from "../../shared/snack";
+import { rewardText } from "../../shared/balance";
+import { resolveSnack, SNACK_REQUESTS, snackFood, snackRulesOn, type SnackResult } from "../../shared/snack";
 import { InfoRow } from "../components/Page";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
 import { useDisplayNameByIdLookup } from "../components/UI";
@@ -37,7 +38,7 @@ export function History({ rounds, onPick, close }: {
 
 export function Results({ round, userId, shown, past, fresh, turning }: {
   round: SnackResult; userId: string; shown: number; past: boolean;
-  /** The points of the row that was opened last. While its cards turn, the words and totals stay as they were. */
+  /** The step (1 to 5) of the row that was opened last. While its cards turn, the words and totals stay as they were. */
   fresh: number; turning: boolean;
 }) {
   const { orders, menus } = round;
@@ -50,7 +51,7 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
   // the next one is there as well. The last one leaves room for the headline. Where all of it shows, nothing moves.
   useLayoutEffect(() => {
     if (!fresh) return;
-    const row = (points: number) => body.current!.children[body.current!.children.length - points];
+    const row = (step: number) => body.current!.children[body.current!.children.length - step];
     const opened = row(fresh), next = row(fresh + 1), behavior = reduced() ? "instant" : "smooth";
     if (turning || reduced()) opened.scrollIntoView({ block: "nearest", behavior: "instant" });
     if (turning) return;
@@ -67,7 +68,7 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
   // by what each column needs. Where they do not all fit, it scrolls sideways.
   const columns = orders.map((_, i) => Math.max(44, twoLines(name(i)))), wide = columns.some(px => px > 44);
   const needed = 88 + columns.reduce((sum, px) => sum + px, 0), share = (px: number) => wide ? { width: `${(100 * px / needed).toFixed(2)}%` } : undefined;
-  const { rows, scores } = resolveSnack(menus, orders);
+  const { rows, scores } = resolveSnack(menus, orders, snackRulesOn(round.roundDate));
   const told = turning ? shown - 1 : shown, done = told === rows.length;
   const mine = rows.flatMap((row, i) => me >= 0 && row.winner === me ? [menus[i]] : []);
   const leader = Math.max(...scores);
@@ -75,7 +76,7 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
   const place = scores.filter(score => score > scores[me]).length + 1;
   const current = rows.length - told;
   const latest = rows[current];
-  const score = (i: number) => rows.reduce((sum, row) => sum + (row.points <= told && row.winner === i ? row.points : 0), 0);
+  const score = (i: number) => rows.reduce((sum, row) => sum + (row.step <= told && row.winner === i ? row.points : 0), 0);
   const title = !leader ? "오늘은 모두 0점이에요"
     : me < 0 ? "배달이 끝났어요"
     : `내가 ${scores[me]}점으로 ${scores.filter(s => s === scores[me]).length > 1 ? "공동 " : ""}${place}위!`;
@@ -90,16 +91,16 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
         <table className="snack-table" aria-label="배달 내역" style={{ minWidth: needed }}>
           <thead><tr><th scope="col" style={share(88)}>배달 내역</th>
             {orders.map((order, p) => <th key={order.userId} scope="col" className={me === p ? "is-me" : ""} style={share(columns[p])}>
-              <span title={order.displayName}>{name(p)}</span><small className={!turning && latest?.points === fresh && latest.winner === p ? "won" : undefined}>{score(p)}점</small>
+              <span title={order.displayName}>{name(p)}</span><small className={!turning && latest?.step === fresh && latest.winner === p ? "won" : undefined}>{score(p)}점</small>
             </th>)}
           </tr></thead>
           <tbody ref={body}>{rows.map((row, i) => {
-            const open = row.points <= shown, known = row.points <= told;
-            return <tr key={menus[i]} className={row.points === fresh ? "opened" : undefined}>
+            const open = row.step <= shown, known = row.step <= told;
+            return <tr key={menus[i]} className={row.step === fresh ? "opened" : undefined}>
               <th scope="row">{menus[i]}
-                {!known ? <small>{row.points}점</small>
+                {!known ? <small>{rewardText(row.points, row.gold, "보상 없음", " · ")}</small>
                   : row.winner < 0 ? <small key="told" className="told">배달 취소</small>
-                  : <small key="told" className="told delivered">{name(row.winner)} +{row.points}점</small>}
+                  : <small key="told" className="told delivered">{name(row.winner)}{(row.points || row.gold) ? ` +${rewardText(row.points, row.gold, "", " · ")}` : ""}</small>}
               </th>
               {row.bids.map((card, p) => {
                 const hidden = !open && p !== me;
@@ -118,7 +119,7 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
     </section>
     {!past && <p className="snack-callout yellow" role="status"><span key={told}>
       {!latest ? "1점 메뉴부터 배달 봉투를 열어 보세요." : <>
-        {menus[current]} · {latest.winner < 0 ? "모두 겹쳐서 배달 취소" : `${name(latest.winner)} +${latest.points}점`}
+        {menus[current]} · {latest.winner < 0 ? "모두 겹쳐서 배달 취소" : `${name(latest.winner)}${latest.points || latest.gold ? ` +${rewardText(latest.points, latest.gold, "", " · ")}` : ""}`}
         {latest.ticker && ` · ${latestShop} ${rate(latest.effectBp)}`}
       </>}
     </span></p>}
@@ -140,7 +141,7 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
 
 export function Market({ round }: { round: SnackResult }) {
   const [index, setIndex] = useState(0);
-  const { rows } = resolveSnack(round.menus, round.orders);
+  const { rows } = resolveSnack(round.menus, round.orders, snackRulesOn(round.roundDate));
   const items = round.market.flatMap(stock => {
     const i = rows.findIndex(row => row.ticker === stock.ticker);
     return i < 0 ? [] : [{ stock, food: snackFood(round.menus[i]), row: rows[i] }];

@@ -1,10 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { isToastWorthy, notificationText } from '../shared/notifications';
 import { VAULT_RULES } from '../shared/balance';
-import type { VaultOperation } from '../shared/operation-settings';
 import { vaultReportCursor, vaultStatsFor } from '../shared/vault';
 import { readBalances } from '../worker/balances';
 import { readNotificationSummary, readNotifications } from '../worker/notifications';
@@ -46,6 +46,7 @@ beforeEach(async () => {
   await db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role) VALUES
     ('min','min','민','x','player'), ('siwon','siwon','시원','x','player'),
     ('yeseo','yeseo','예서','x','player'), ('admin','admin','관리자','x','admin')`).run();
+  await clearSettings(db);
 });
 afterEach(async () => { await mf.dispose(); });
 
@@ -70,9 +71,8 @@ const fund = (id: string, amount: number) => db.prepare(`INSERT INTO ledger
 const notifications = async (id: string, now: number) => (await readNotifications(d1(now), id, null, new Date(now))).notifications;
 const switchVault = (enabled: boolean) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by)
   VALUES ('vault', ?, ?, 'admin') ON CONFLICT(game_id) DO UPDATE SET enabled = excluded.enabled`).bind(enabled ? 1 : 0, new Date(OPEN).toISOString()).run();
-const operatingHours = (date: string, settings: VaultOperation) => db.prepare(`INSERT INTO operation_settings
-  (target, effective_from, settings_json, updated_by, updated_at) VALUES ('vault', ?, ?, 'admin', ?)`)
-  .bind(date, JSON.stringify(settings), new Date(OPEN - 24 * HOUR).toISOString()).run();
+const operatingHours = (date: string, { durationMinutes, ...hours }: Record<'firstHour' | 'lastHour' | 'gapHours' | 'rounds' | 'durationMinutes', number>) =>
+  setSettings(db, { ...Object.fromEntries(Object.entries(hours).map(([key, value]) => [`vault.${key}`, value])), 'vault.durationMs': durationMinutes * 60_000 }, date);
 const payouts = async () => (await db.prepare("SELECT user_id, amount FROM ledger WHERE reference LIKE 'vault:%' ORDER BY user_id").all()).results;
 function seed(day = DAY, firstBase = 10_000, secondBase = 8_000) {
   return db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
@@ -109,7 +109,7 @@ describe('금고 털기 in D1', () => {
     await operatingHours('2026-12-22', { firstHour: 0, lastHour: 0, gapHours: 1, rounds: 1, durationMinutes: 120 });
     await Promise.all([tick(OPEN - 9 * HOUR), tick(OPEN - 9 * HOUR)]);
     const before = await read('min', OPEN - 1);
-    expect(before.hours).toEqual({ firstHour: 9, lastHour: 15, durationMinutes: 30 });
+    expect(before.hours).toEqual({ firstHour: 9, lastHour: 15, durationMs: 30 * 60_000 });
     expect(before.summary).toMatchObject({ open: null, completedToday: 0, roundsToday: 3 });
     expect(JSON.stringify(before)).not.toContain(new Date(midday).toISOString());
     const live = await read('min', midday);
@@ -394,7 +394,7 @@ describe('금고 털기 in D1', () => {
   it('settles payouts and notifications atomically, including overlapping cron ticks and history reads', async () => {
     await seed();
     await Promise.all([tick(OPEN), tick(OPEN)]);
-    const { recent } = await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN));
+    const { recent } = (await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN))).notifications;
     expect(recent).toMatchObject([{ payload: { kind: 'vault', event: 'open', total: 10_000 } }]);
     expect(isToastWorthy(recent[0]!, 'yeseo', OPEN)).toBe(true);
     await fund('min', 1_000);
@@ -408,9 +408,9 @@ describe('금고 털기 in D1', () => {
     expect(await notifications('min', CLOSE)).toHaveLength(1);
     await db.prepare('DROP TRIGGER fail_vault_notice').run();
     await Promise.all([tick(CLOSE), tick(CLOSE), read('yeseo', CLOSE)]);
-    expect((await readNotificationSummary(d1(CLOSE), 'min', new Date(CLOSE))).recent)
+    expect((await readNotificationSummary(d1(CLOSE), 'min', new Date(CLOSE))).notifications.recent)
       .toMatchObject([{ payload: { kind: 'vault', event: 'result', roundId: FIRST } }]);
-    expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).recent).toEqual([]);
+    expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).notifications.recent).toEqual([]);
     await tick(CLOSE + HOUR);
     expect(await payouts()).toEqual([{ user_id: 'min', amount: 4_000 }, { user_id: 'siwon', amount: 6_000 }]);
     expect(await wallet('min')).toBe(5_000);

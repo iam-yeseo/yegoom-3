@@ -1,6 +1,8 @@
+import { restsOn } from '../shared/game-switches';
 import { QUIZ_RULES } from '../shared/balance';
+import { rulesAt } from '../shared/live';
 import {
-  isQuizCursor, quizCut, quizHours, quizSchedule, quizShare, quizUntil,
+  isQuizCursor, quizCut, quizHours, quizRulesOf, quizSchedule, quizUntil,
   type QuizCategory, type QuizEntry, type QuizLevel, type QuizMine, type QuizPaper, type QuizResponse, type QuizResult, type QuizSummary,
 } from '../shared/quiz';
 import { kstDate, weekStart } from './rules';
@@ -12,8 +14,8 @@ export class QuizError extends Error {
 }
 
 const PAGE = 8;
-/** What the round before `?1` left unclaimed. A skipped round is not there. */
-const CARRY = `COALESCE((SELECT CASE WHEN winners = 0 THEN prize + carry ELSE 0 END FROM quiz_rounds
+/** What the round before `?1` left unclaimed (`?2`: whether it passes that on). A skipped round is not there. */
+const CARRY = `COALESCE((SELECT CASE WHEN winners = 0 AND ?2 THEN prize + carry ELSE 0 END FROM quiz_rounds
   WHERE id < ?1 AND carry IS NOT NULL AND skipped = 0 ORDER BY id DESC LIMIT 1), 0)`;
 
 /** Draw the day's rounds together, before anybody can see one. Days nobody
@@ -39,38 +41,51 @@ async function schedule(db: D1Database, now: Date) {
 export async function advanceQuiz(db: D1Database, now: Date): Promise<void> {
   await schedule(db, now);
   const at = now.toISOString();
-  const due = await db.prepare(`SELECT id, closes_at, carry IS NULL AS unopened,
+  const due = await db.prepare(`SELECT id, opens_at, closes_at, carry IS NULL AS unopened,
+      (SELECT opens_at FROM quiz_rounds p WHERE p.id < quiz_rounds.id AND p.skipped = 0 ORDER BY p.id DESC LIMIT 1) AS before_at,
       EXISTS (SELECT 1 FROM game_switches WHERE game_id = 'quiz' AND enabled = 0) AS off
     FROM quiz_rounds WHERE winners IS NULL AND opens_at <= ?1 AND (carry IS NULL OR closes_at <= ?1) ORDER BY opens_at`)
-    .bind(at).all<{ id: string; closes_at: string; unopened: number; off: number }>();
+    .bind(at).all<{ id: string; opens_at: string; closes_at: string; unopened: number; before_at: string | null; off: number }>();
+  let before = due.results[0]?.before_at ?? null;
   const batch: D1PreparedStatement[] = [];
-  for (const { id, closes_at, unopened, off } of due.results) {
+  for (const { id, opens_at, closes_at, unopened, off } of due.results) {
     if (unopened) {
-      if (!off && at < closes_at) batch.push(
+      if (!off && !restsOn('quiz', id.slice(0, 10)) && at < closes_at) batch.push(
         db.prepare(`UPDATE quiz_questions SET round_id = ?1
           WHERE id = (SELECT id FROM quiz_questions WHERE round_id IS NULL ORDER BY id LIMIT 1)
             AND EXISTS (SELECT 1 FROM quiz_rounds WHERE id = ?1 AND carry IS NULL)`).bind(id),
         db.prepare(`UPDATE quiz_rounds SET carry = ${CARRY}, question_id = (SELECT id FROM quiz_questions WHERE round_id = ?1)
-          WHERE id = ?1 AND carry IS NULL AND EXISTS (SELECT 1 FROM quiz_questions WHERE round_id = ?1)`).bind(id),
+          WHERE id = ?1 AND carry IS NULL AND EXISTS (SELECT 1 FROM quiz_questions WHERE round_id = ?1)`)
+          .bind(id, quizRulesOf({ opensAt: before ?? opens_at }).carry ? 1 : 0),
         db.prepare(`INSERT INTO notifications (kind, audience, payload_json, created_at, reference)
           SELECT 'game', 'all', json_object('kind','quiz','event','open','roundId',id,'total',prize + carry,'carry',carry,'score',score,'closesAt',closes_at),
             opens_at, 'notification:quiz:' || id || ':open' FROM quiz_rounds WHERE id = ? AND question_id IS NOT NULL AND winners IS NULL
           ON CONFLICT (reference) DO NOTHING`).bind(id));
-      // Switched off, past its time, or no question to ask.
+      // Switched off, resting today, past its time, or no question to ask.
       batch.push(db.prepare(`UPDATE quiz_rounds SET carry = 0, winners = 0, token = 'skipped', skipped = 1
         WHERE id = ? AND carry IS NULL`).bind(id));
       continue;
     }
-    const token = crypto.randomUUID();
+    before = opens_at;
+    const token = crypto.randomUUID(), { split, shares, dayGold } = quizRulesOf({ opensAt: opens_at });
     const winner = `FROM quiz_rounds r JOIN quiz_questions q ON q.id = r.question_id
       JOIN quiz_entries e ON e.round_id = r.id AND e.answer = q.answer WHERE r.id = ? AND r.token = ?`;
     batch.push(
       db.prepare(`UPDATE quiz_rounds SET token = ?1, winners = (SELECT COUNT(*) FROM quiz_entries e JOIN quiz_questions q ON q.round_id = e.round_id
           WHERE e.round_id = ?2 AND e.answer = q.answer) WHERE id = ?2 AND winners IS NULL`).bind(token, id),
-      // Integer division drops what does not divide. The ledger disallows zero.
+      // Equal shares, or the percents of ?3 to the fastest. Integer division drops what does not divide, and
+      // ?4 is the most one player's prizes may add up to in a day. The ledger disallows zero.
       db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
-        SELECT 'quiz:' || r.id || ':gold:' || e.user_id, e.user_id, 'gold', (r.prize + r.carry) / r.winners, '벼락퀴즈대회 정답',
-          'quiz:' || r.id || ':gold:' || e.user_id, r.closes_at ${winner} AND r.prize + r.carry >= r.winners`).bind(id, token),
+        SELECT reference, user_id, 'gold', gold, '벼락퀴즈대회 정답', reference, closes_at FROM (
+          SELECT reference, user_id, closes_at, CASE WHEN ?4 = 0 THEN share ELSE MIN(share, ?4 - COALESCE((SELECT SUM(amount) FROM ledger l
+              WHERE l.reference > ?5 AND l.reference < ?5 || '~' AND l.user_id = won.user_id AND l.currency = 'gold'), 0)) END AS gold
+          FROM (SELECT 'quiz:' || r.id || ':gold:' || e.user_id AS reference, e.user_id, r.closes_at, CASE WHEN ?3 = '' THEN (r.prize + r.carry) / r.winners
+              ELSE (r.prize + r.carry) * COALESCE(json_extract(?3, '$[' || (ROW_NUMBER() OVER (
+                ORDER BY julianday(e.answered_at) - julianday(e.started_at), e.answered_at, e.user_id) - 1) || ']'), 0)
+                / MAX(1, (SELECT SUM(value) FROM json_each(?3) WHERE key < r.winners)) END AS share
+            FROM quiz_rounds r JOIN quiz_questions q ON q.id = r.question_id
+            JOIN quiz_entries e ON e.round_id = r.id AND e.answer = q.answer WHERE r.id = ?1 AND r.token = ?2) won)
+        WHERE gold > 0`).bind(id, token, split === 'fast' ? JSON.stringify(shares) : '', dayGold, `quiz:${id.slice(0, 10)}`),
       db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
         SELECT 'quiz:' || r.id || ':score:' || e.user_id, e.user_id, 'score', r.score / r.winners, '벼락퀴즈대회 정답',
           'quiz:' || r.id || ':score:' || e.user_id, r.closes_at, ? ${winner} AND r.score >= r.winners`)
@@ -79,7 +94,8 @@ export async function advanceQuiz(db: D1Database, now: Date): Promise<void> {
       db.prepare('DELETE FROM notifications WHERE reference = ?').bind(`notification:quiz:${id}:open`),
       db.prepare(`INSERT INTO notifications (kind, audience, user_id, payload_json, created_at, reference)
         SELECT 'game', 'user', e.user_id, json_object('kind','quiz','event','result','roundId',r.id,'answer',q.answer + 1,
-            'winners',r.winners,'total',r.prize + r.carry,'gold',CASE WHEN e.answer = q.answer THEN (r.prize + r.carry) / r.winners ELSE 0 END),
+            'winners',r.winners,'total',r.prize + r.carry,
+            'gold',COALESCE((SELECT amount FROM ledger WHERE reference = 'quiz:' || r.id || ':gold:' || e.user_id), 0)),
           r.closes_at, 'notification:quiz:' || r.id || ':result:' || e.user_id
         FROM quiz_rounds r JOIN quiz_questions q ON q.id = r.question_id JOIN quiz_entries e ON e.round_id = r.id
         WHERE r.id = ? AND r.token = ?`).bind(id, token),
@@ -92,7 +108,7 @@ export async function advanceQuiz(db: D1Database, now: Date): Promise<void> {
 interface SummaryRow {
   id: string | null; opens_at: string; closes_at: string; prize: number; carry: number | null; score: number;
   category: QuizCategory; level: QuizLevel; started_at: string | null; answer: number | null;
-  players: number; opened: number | null; last_id: string | null; next_carry: number | null;
+  players: number; opened: number | null; last_id: string | null; last_at: string | null; next_carry: number | null;
 }
 function stateOf(row: SummaryRow, now: number): QuizMine {
   if (!row.started_at) return 'new';
@@ -109,7 +125,7 @@ export async function readQuizSummary(db: D1Database, user: Actor, now: Date): P
   const day = kstDate(now), at = now.toISOString();
   const load = async () => (await db.prepare(`SELECT r.id, r.opens_at, r.closes_at, r.prize, r.carry, r.score, q.category, q.level, e.started_at, e.answer,
       (SELECT COUNT(*) FROM quiz_entries WHERE round_id = r.id) AS players, d.opened,
-      p.id AS last_id, CASE WHEN p.winners = 0 THEN p.prize + p.carry ELSE 0 END AS next_carry
+      p.id AS last_id, p.opens_at AS last_at, CASE WHEN p.winners = 0 THEN p.prize + p.carry ELSE 0 END AS next_carry
     FROM (SELECT SUM(question_id IS NOT NULL) AS opened, MIN(CASE WHEN winners IS NULL AND opens_at <= ?1 THEN id END) AS current
         FROM quiz_rounds WHERE id BETWEEN ?2 AND ?3) d
       LEFT JOIN quiz_rounds r ON r.id = d.current
@@ -130,12 +146,12 @@ export async function readQuizSummary(db: D1Database, user: Actor, now: Date): P
   return {
     open,
     mine, solveUntil: mine === 'solving' ? quizUntil(row.started_at!, row.closes_at) : null,
-    players: open ? row.players : 0, openedToday: row.opened ?? 0, carry: open ? 0 : row.next_carry ?? 0, lastId: row.last_id,
+    players: open ? row.players : 0, openedToday: row.opened ?? 0, carry: !open && row.last_at && quizRulesOf({ opensAt: row.last_at }).carry ? row.next_carry ?? 0 : 0, lastId: row.last_id,
   };
 }
 
 const closed = () => new QuizError(409, 'QUIZ_CLOSED', '이 문제는 닫혔어요. 결과를 확인해 보세요.');
-const late = () => new QuizError(409, 'QUIZ_LATE', `${QUIZ_RULES.solveMs / 1000}초가 지나서 답을 낼 수 없어요.`);
+const late = (now: Date) => new QuizError(409, 'QUIZ_LATE', `${rulesAt(QUIZ_RULES, now.getTime()).solveMs / 1000}초가 지나서 답을 낼 수 없어요.`);
 const denied = () => new QuizError(403, 'CANNOT_PLAY', '활성 플레이어만 문제를 풀 수 있어요.');
 const roundIdOf = (input: Record<string, unknown>, now: Date): string => {
   if (typeof input.roundId !== 'string' || !input.roundId.startsWith(`${kstDate(now)}:`)) throw closed();
@@ -168,7 +184,8 @@ async function answer(db: D1Database, user: Actor, input: Record<string, unknown
     throw new QuizError(400, 'INVALID_ANSWER', '보기 다섯 개 중에서 하나를 골라 주세요.');
   }
   const roundId = roundIdOf(input, now), at = now.toISOString();
-  const earliest = new Date(now.getTime() - QUIZ_RULES.solveMs - QUIZ_RULES.graceMs).toISOString();
+  // Today's rules: a change of the seconds never lands inside an open question.
+  const earliest = new Date(now.getTime() - rulesAt(QUIZ_RULES, now.getTime()).solveMs - QUIZ_RULES.graceMs).toISOString();
   const { meta } = await db.prepare(`UPDATE quiz_entries SET answer = ?1, answered_at = ?2
     WHERE round_id = ?3 AND user_id = ?4 AND answer IS NULL AND started_at >= ?5
       AND EXISTS (SELECT 1 FROM quiz_rounds r WHERE r.id = ?3 AND r.winners IS NULL AND ?2 < r.closes_at)`)
@@ -179,23 +196,26 @@ async function answer(db: D1Database, user: Actor, input: Record<string, unknown
   if (entry && entry.answer === choice) return; // The first try landed and only its response was lost.
   if (entry && entry.answer !== null) throw new QuizError(409, 'ALREADY_ANSWERED', '이미 답을 냈어요. 한 번 낸 답은 바꿀 수 없어요.');
   if (!entry || entry.winners !== null || entry.closes_at <= at) throw closed();
-  throw late();
+  throw late(now);
 }
 
 interface HistoryRow {
   id: string; opens_at: string; closes_at: string; prize: number; carry: number; score: number; winners: number;
   category: QuizCategory; level: QuizLevel; question: string; options_json: string; answer: number; explanation: string;
   user_id: string | null; display_name: string | null; chosen: number | null; started_at: string | null; answered_at: string | null;
+  gold: number | null; points: number | null;
 }
 async function response(db: D1Database, user: Actor, now: Date, before: string | null): Promise<QuizResponse> {
   const summary = await readQuizSummary(db, user, now), at = now.toISOString();
   const [page, solving, tried, wallet] = await db.batch([
     db.prepare(`SELECT r.*, q.category, q.level, q.question, q.options_json, q.answer, q.explanation,
-        e.user_id, u.display_name, e.answer AS chosen, e.started_at, e.answered_at
+        e.user_id, u.display_name, e.answer AS chosen, e.started_at, e.answered_at, g.amount AS gold, s.amount AS points
       FROM (SELECT id, opens_at, closes_at, prize, carry, score, winners, question_id FROM quiz_rounds
         WHERE winners IS NOT NULL AND skipped = 0 AND id < ? ORDER BY id DESC LIMIT ?) r
       JOIN quiz_questions q ON q.id = r.question_id
       LEFT JOIN quiz_entries e ON e.round_id = r.id LEFT JOIN users u ON u.id = e.user_id
+      LEFT JOIN ledger g ON e.answer = q.answer AND g.reference = 'quiz:' || r.id || ':gold:' || e.user_id
+      LEFT JOIN ledger s ON e.answer = q.answer AND s.reference = 'quiz:' || r.id || ':score:' || e.user_id
       ORDER BY r.id DESC, e.answer IS NULL, e.answer <> q.answer, julianday(e.answered_at) - julianday(e.started_at), e.user_id`)
       .bind(before ?? '9999', PAGE + 1),
     // Only someone whose seconds have started may read the question.
@@ -215,12 +235,11 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
       answer: row.answer, explanation: row.explanation, winners: row.winners, entries: [],
     });
     if (row.user_id === null) continue;
-    const right = row.chosen === row.answer;
     const entry: QuizEntry = {
       userId: row.user_id, displayName: row.display_name!, answer: row.chosen, cut: row.chosen === null && quizCut(row.started_at!, row.closes_at),
       // The grace is for the network, not something to show off.
-      seconds: row.answered_at ? Math.min(QUIZ_RULES.solveMs / 1000, Math.max(1, Math.round((Date.parse(row.answered_at) - Date.parse(row.started_at!)) / 1000))) : null,
-      gold: right ? quizShare(total, row.winners) : 0, points: right ? quizShare(row.score, row.winners) : 0,
+      seconds: row.answered_at ? Math.min(quizRulesOf({ opensAt: row.opens_at }).solveMs / 1000, Math.max(1, Math.round((Date.parse(row.answered_at) - Date.parse(row.started_at!)) / 1000))) : null,
+      gold: row.gold ?? 0, points: row.points ?? 0,
     };
     rounds.get(row.id)!.entries.push(entry);
   }

@@ -1,12 +1,17 @@
-import { nextWeekdayOpenAt } from './balance';
-import { isWeekend } from './holidays';
+import { nextOpenAt, restReason } from './balance';
 import { kstDateOf, kstTimestamp } from './market-calendar';
+import { live, rulesAt } from './live';
 import { stockInfo } from './stocks';
 
+/** `points` and `gold` are what each of the five dishes pays, from the first in the list. The average card of a
+ * delivered dish moves its shop's share by `percentPerCard` for every step away from 3, at most `maxPercent`. */
+export const SNACK_RULES = live('snack', { points: [5, 4, 3, 2, 1], gold: [0, 0, 0, 0, 0], minPlayers: 2, percentPerCard: 1, maxPercent: 2 });
+/** The day's rules: a change counts from the next day's orders. */
+export const snackRulesOn = (roundDate: string) => rulesAt(SNACK_RULES, kstTimestamp(roundDate, '00:00'));
 export type SnackTicker = 'GEUU' | 'EEVA' | 'PZUV' | 'MDRG';
 export interface SnackSummary {
   roundDate: string;
-  status: 'open' | 'closed' | 'cancelled' | 'weekend';
+  status: 'open' | 'closed' | 'cancelled' | 'rest';
   closesAt: string;
   nextOpenAt: string;
   ordered: boolean;
@@ -56,7 +61,7 @@ export function snackFood(name: string) {
 /** One draw per shop, in decreasing point order. The Worker supplies a fresh seed
  * and freezes the winning draw in D1. Previews repeat the same draw for a date. */
 export function snackMenus(roundDate: string, seed = (Date.parse(roundDate) / 86400000 + 991) * 2654435761 >>> 0): string[] {
-  if (isWeekend(roundDate)) return [];
+  if (restReason('snack', roundDate)) return [];
   const pick = (n: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor(seed / 4294967296 * n);
@@ -73,8 +78,8 @@ export function snackWindow(now: number): Pick<SnackSummary, 'roundDate' | 'clos
   const roundDate = kstDateOf(now);
   const close = kstTimestamp(roundDate, '21:00');
   return {
-    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextWeekdayOpenAt(roundDate)).toISOString(),
-    status: isWeekend(roundDate) ? 'weekend' : now < close ? 'open' : 'closed',
+    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextOpenAt('snack', roundDate)).toISOString(),
+    status: restReason('snack', roundDate) ? 'rest' : now < close ? 'open' : 'closed',
   };
 }
 
@@ -84,8 +89,8 @@ export function validSnackOrder(cards: unknown, request: unknown): boolean {
 }
 
 /** Players submit one permutation each. Duplicates lose, but still count toward demand when there is a sale. */
-export function resolveSnack(menus: string[], orders: SnackEntry[]) {
-  const scores = orders.map(() => 0);
+export function resolveSnack(menus: string[], orders: SnackEntry[], rules: Pick<typeof SNACK_RULES, 'points' | 'gold' | 'percentPerCard' | 'maxPercent'> = SNACK_RULES) {
+  const scores = orders.map(() => 0), golds = orders.map(() => 0);
   const rows = menus.map((name, i) => {
     const bids = orders.map(o => o.cards[i]!);
     const counts = [0, 0, 0, 0, 0, 0];
@@ -93,13 +98,15 @@ export function resolveSnack(menus: string[], orders: SnackEntry[]) {
     const out = bids.map(v => counts[v]! > 1);
     const best = bids.reduce((top, n, p) => out[p] ? top : Math.max(top, n), 0);
     const winner = bids.length < 2 || !best ? -1 : bids.indexOf(best);
-    const points = 5 - i;
-    if (winner >= 0) scores[winner] = scores[winner]! + points;
+    /** `step`: the envelopes are opened from the last dish (1) to the first (5). */
+    const step = menus.length - i, points = rules.points[i] ?? 0, gold = rules.gold[i] ?? 0;
+    if (winner >= 0) { scores[winner] = scores[winner]! + points; golds[winner] = golds[winner]! + gold; }
     const { ticker } = snackFood(name);
-    const effectBp = ticker && winner >= 0 ? Math.round(bids.reduce((sum, v) => sum + v - 3, 0) * 100 / bids.length) : 0;
-    return { bids, winner, points, out, ticker, effectBp };
+    const moved = Math.round(bids.reduce((sum, v) => sum + v - 3, 0) * 100 * rules.percentPerCard / bids.length), most = rules.maxPercent * 100;
+    const effectBp = ticker && winner >= 0 ? Math.max(-most, Math.min(most, moved)) : 0;
+    return { bids, winner, step, points, gold, out, ticker, effectBp };
   });
-  return { scores, rows };
+  return { scores, golds, rows };
 }
 
 const headlines: Record<SnackTicker, [string, string]> = {

@@ -19,7 +19,7 @@ describe('예기요', () => {
     const monday = kstTimestamp('2026-12-28', '00:00');
     for (const time of [kstTimestamp('2026-12-26', '00:00'), monday - 1]) {
       const rest = snackWindow(time);
-      expect(rest.status).toBe('weekend');
+      expect(rest.status).toBe('rest');
       expect(Date.parse(rest.nextOpenAt)).toBe(monday);
       expect(snackMenus(rest.roundDate)).toEqual([]);
     }
@@ -84,7 +84,7 @@ describe('예기요', () => {
     }
     expect(next(previewOrder(resetPreview(fri), cards, 2)).history).toEqual(fri.history);
     const sat = next(fri);
-    expect(sat.summary.status).toBe('weekend');
+    expect(sat.summary.status).toBe('rest');
     expect(sat.menus).toEqual([]);
     const mon = next(sat);
     expect(mon.summary.roundDate).toBe('2026-12-28');

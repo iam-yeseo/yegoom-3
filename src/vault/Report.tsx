@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { VAULT_RULES } from "../../shared/balance";
-import { VAULT_TITLES, vaultStory, type VaultResult, type VaultStats } from "../../shared/vault";
+import { isLastVault, VAULT_TITLES, vaultStory, type VaultResult, type VaultStats, vaultRulesOf } from "../../shared/vault";
 import { Avatar, Chevron, CloseIcon, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { openSheet, reduced, useCountUp } from "../motion";
 import { ExpandButton } from "../screens/GameTiles";
@@ -59,6 +58,7 @@ export function VaultReport({ result, viewer, onClose, play }: {
     return () => clearTimeout(timer);
   }, [done, shown, n]);
 
+  const rules = vaultRulesOf(result);
   return <dialog className={`launch-dialog vault-report${done && perfect ? " is-perfect" : ""}`} aria-label="금고 털기 사건 보고서"
     ref={ref} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div>
@@ -77,7 +77,7 @@ export function VaultReport({ result, viewer, onClose, play }: {
         <div className={`vault-line${over ? " vault-danger" : ""}`}><span>선택 합계</span><b>{gold(skip || done ? sum : count)}</b></div>
         <div className={`vault-meter${over ? " is-over" : ""}`} aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, sum / result.total)})` }} /></div>
         {done && <div className="vault-line vault-carry"><span>다음 금고로 이월</span><b>{gold(result.carryOut)}</b></div>}
-        {done && !!result.expired && <div className="vault-line vault-expired"><span>이월 {VAULT_RULES.maxCarries}번을 다 써서 사라진 돈</span><b>{gold(result.expired)}</b></div>}
+        {done && !!result.expired && <div className="vault-line vault-expired"><span>{isLastVault(result) ? `이월 ${result.carries}번을 다 써서 사라진 돈` : "이월하지 않고 사라진 돈"}</span><b>{gold(result.expired)}</b></div>}
       </div>
       {n > 0 && <ol className="vault-entries">
         {result.entries.map((row, index) => {
@@ -86,7 +86,7 @@ export function VaultReport({ result, viewer, onClose, play }: {
             <Avatar username={username(row.userId) ?? undefined} userId={row.userId} size={32} nameFormat="plain" />
             <span>{name(row.userId, row.displayName)}{row.userId === viewer && <small> (나)</small>}</span>
             {visible ? <span className="vault-answer"><strong>{gold(row.amount)}</strong>
-              {row.arrested ? <small className="vault-danger">체포 −{gold(VAULT_RULES.fine)}</small>
+              {row.arrested ? <small className="vault-danger">체포{!!rules.fine && ` −${gold(rules.fine)}`}</small>
                 : done && <small className={row.payout ? "vault-gain" : ""}>획득 {gold(row.payout)}</small>}
               {done && row.userId === viewer && !!row.failureFine &&
                 <small className="vault-danger vault-failure-fine">실패 벌금 −{gold(row.failureFine)}</small>}

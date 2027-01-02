@@ -18,6 +18,7 @@ import { kstParts } from "../sample";
 import { SHOP_ART } from "../shop-art";
 import type { GameRow } from "./GameLists";
 import type { OlympicsSummary } from "../../shared/olympics/types";
+import { EventCards } from "../components/EventCard";
 import { OlympicsHomeCard } from "../olympics/HomeCard";
 import { ExpandButton, GameTile, Section, TODO_NOTE, TileIcon, openSoloGames, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
@@ -406,6 +407,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
       </Room>
       <div className="home-body">
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
+        <EventCards now={Date.now()} go={go} />
         <OlympicsHomeCard userId={data.userId} summary={data.olympics} paused={data.gamesOff.includes("olympics")} go={go} />
         <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
         <TogetherGrid tiles={together} go={go} />

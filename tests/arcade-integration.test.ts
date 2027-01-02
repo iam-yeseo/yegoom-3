@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -6,7 +7,8 @@ import { ARCADE_RULES, arcadeDeadline, arcadeSlot, arcadeSlotStart, freeThrowSlo
 import { simulateEnd } from '../shared/curling-physics';
 import { judgeShootout, keeperAt, penaltyKeepers, type KickInput } from '../shared/penalty-engine';
 import { soloClockLabel, soloHourList, soloHoursText, soloRefreshDelay } from '../shared/solo-hours';
-import { readHomeSchedule, readSoloWindow, soloSlotStart } from '../worker/solo-hours';
+import { readGamesOff } from '../worker/game-switches';
+import { soloSlotStart, soloWindow, soloWindows } from '../worker/solo-hours';
 import { scoreSource } from '../shared/ranking-periods';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from '../worker/arcade';
 
@@ -67,7 +69,7 @@ beforeAll(async () => {
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
   await db.prepare('DELETE FROM arcade_sets').run();
-  await db.prepare('DELETE FROM operation_settings').run();
+  await clearSettings(db);
   await db.prepare('DELETE FROM game_switches').run();
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
@@ -78,9 +80,7 @@ beforeEach(async () => {
 describe('operator-defined opening hours', () => {
   const at = (day: number, hour: number) => Date.parse(`2026-11-0${day}T${String(hour).padStart(2, '0')}:00:00+09:00`);
   const schedule = (game: ArcadeGame, day: number, startHour: number, intervalHours: number) =>
-    db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
-      VALUES (?, ?, ?, 'admin', '2026-11-01T00:00:00Z')`)
-      .bind(game, `2026-11-0${day}`, JSON.stringify({ startHour, intervalHours })).run();
+    setSettings(db, { [`hours.${game}.startHour`]: startHour, [`hours.${game}.intervalHours`]: intervalHours }, `2026-11-0${day}`);
 
   it('preserves the grace of a set created between migration and deployment', async () => {
     const edge = at(7, 16);
@@ -109,11 +109,11 @@ describe('operator-defined opening hours', () => {
     await schedule('penalty', 7, 5, 1);
     await db.prepare("INSERT INTO game_switches VALUES ('curling', 0, '2026-11-06T01:00:00Z', 'admin')").run();
     const now = at(7, 8);
-    const { windows, gamesOff } = await readHomeSchedule(d1(), now);
-    expect(gamesOff).toEqual(['curling']);
+    const windows = soloWindows(now);
+    expect(await readGamesOff(d1(), new Date(now))).toEqual(['curling']);
     expect(windows.curling).toMatchObject({ slotStart: at(6, 20), nextSlotAt: at(7, 9) });
     expect(windows.penalty).toMatchObject({ slotStart: at(7, 8), nextSlotAt: at(7, 9) });
-    expect(windows.curling).toEqual(await readSoloWindow(d1(), 'curling', now));
+    expect(windows.curling).toEqual(soloWindow('curling', now));
     const summaries = await getArcadeSummaries(d1(), player('min'), now, windows);
     expect(summaries.curling.nextSlotAt).toBe(at(7, 9));
     const last = await getArcadeState(d1(), 'curling', player('min'), at(7, 23));

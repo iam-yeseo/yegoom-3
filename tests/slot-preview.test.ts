@@ -71,7 +71,7 @@ describe('offline slot preview', () => {
       preview.spinSlot({ requestId: `spin-${index}` });
     }
     const result = preview.read('slot');
-    expect(SLOT_RULES.dailyLimit).toBeNull();
+    expect(SLOT_RULES.dailyMax).toBe(0);
     // The first three were today's 이용권, so three spins' worth of gold is left.
     expect(result.gold).toBe(SLOT_RULES.price * 3);
     expect(result.slot.recent.map(spin => spin.requestId)).toEqual(Array.from({ length: 20 }, (_, index) => `spin-${24 - index}`));

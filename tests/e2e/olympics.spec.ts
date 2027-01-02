@@ -253,10 +253,11 @@ test.describe('a day on the server', () => {
       const path = new URL(request.url()).pathname;
       if (path.startsWith('/api/olympics/') && request.method() !== 'GET') writes.push(path);
     });
-    await page.goto(`${origin}/`);
+    // An operator has the console in place of the home, and opens the game from there.
+    await page.goto(`${origin}/#/${username === 'admin' ? 'admin/games/olympics' : ''}`);
     const card = page.locator('.olympics-card');
-    await expect(card).toContainText('훈련하기');
-    await card.click();
+    if (username === 'yeseo') await expect(card).toContainText('훈련하기');
+    await (username === 'admin' ? page.getByRole('button', { name: '게임 열어 보기' }) : card).click();
     await expect(page.locator('.olympic-hero[data-phase="before"]')).toContainText('1월 1일 0시');
     const tiles = page.locator('.olympic-sports').getByRole('button', { name: /훈련하기/ });
     await expect(tiles).toHaveCount(8);

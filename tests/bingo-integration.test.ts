@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -7,7 +8,7 @@ import { CELLS, randomBingoBoard } from '../shared/bingo';
 import { BINGO_CHOICES } from '../shared/bingo-plus';
 import { scoreSource } from '../shared/ranking-periods';
 import type { BingoItem, BingoItemInput, BingoResponse } from '../shared/types';
-import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from '../worker/bingo';
+import { BingoError, bingoRoute, readBingoSummary } from '../worker/bingo';
 import type { BingoWordMaker } from '../worker/bingo-ai';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -80,8 +81,9 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
+  await clearSettings(db);
   made.length = 0; asked.length = 0;
-  await db.prepare('UPDATE bingo_state SET word_count = 50, item_count = 2, leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
+  await db.prepare('UPDATE bingo_state SET leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
   for (const table of ['bingo_boards', 'bingo_games', 'game_switches']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare("DELETE FROM notifications").run().catch(() => {});
   await db.prepare('DELETE FROM users').run().catch(() => {});
@@ -671,27 +673,14 @@ describe('bingo: between games', () => {
 });
 
 describe('bingo: word and starter counts set by administrators', () => {
-  const grant = { id: 'admin', role: 'admin' as const, sessionHash: 'bingo-admin-session' };
-  beforeEach(async () => {
-    await db.prepare('INSERT OR REPLACE INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, 0)').bind(grant.sessionHash, grant.id, Date.now() + 86_400_000).run();
-  });
-
-  it('rejects a stale word edit without resetting the item count chosen in another tab', async () => {
-    const previous = await readAdminBingoConfig(d1());
-    await saveAdminBingoConfig(d1(), grant, { ...previous, itemCount: 4, previous }, NOW);
-    await expect(saveAdminBingoConfig(d1(), grant, { ...previous, wordCount: 60, previous }, NOW))
-      .rejects.toMatchObject({ status: 409, code: 'SETTING_CHANGED' });
-    expect(await readAdminBingoConfig(d1())).toEqual({ ...previous, itemCount: 4 });
-  });
+  const configure = (values: { words?: number; items?: number }) =>
+    setSettings(db, Object.fromEntries(Object.entries(values).map(([key, value]) => [`bingo.${key}`, value])));
 
   it('starts at the default, and a new count reaches the next game, the AI and the leader\'s own list', async () => {
-    expect(await readAdminBingoConfig(d1())).toEqual({ wordCount: BINGO_RULES.words, itemCount: 2 });
     const before = await read();
-    expect(before.bingo.wordCount).toBe(BINGO_RULES.words);
-    expect(await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW)).toEqual({ wordCount: 30, itemCount: 2 });
+    expect(before.bingo.wordCount).toBe(50);
+    await configure({ words: 30 });
     const after = await read();
-    // Open screens see the change on their next poll.
-    expect(after.version).toBeGreaterThan(before.version);
     expect(after.bingo.wordCount).toBe(30);
     const opened = await create('min');
     expect(asked).toEqual([30]);
@@ -699,24 +688,22 @@ describe('bingo: word and starter counts set by administrators', () => {
     const gameId = opened.bingo.game!.id, shuffleId = crypto.randomUUID();
     const submitted = await act('min', 'board', { gameId, shuffleId, items: ['stamp', 'peek'] });
     expect(submitted.bingo.game!.seats[0]!.cells).toEqual(await randomBingoBoard(WORDS.slice(0, 30), gameId, 'min', shuffleId));
-    const change = await db.prepare("SELECT before_json, after_json FROM admin_changes WHERE target = 'bingo' ORDER BY rowid DESC LIMIT 1").first<{ before_json: string; after_json: string }>();
-    expect([JSON.parse(change!.before_json), JSON.parse(change!.after_json)]).toEqual([{ wordCount: 50, itemCount: 2 }, { wordCount: 30, itemCount: 2 }]);
     await act('min', 'cancel', { gameId: opened.bingo.game!.id });
     await rejects(act('siwon', 'create', { requestId: rid('manual-30'), topic: '과일', lines: 3, words: WORDS }), 400, 'INVALID_WORDS');
     expect((await act('siwon', 'create', { requestId: rid('manual-30b'), topic: '과일', lines: 3, words: WORDS.slice(0, 30) })).bingo.game!.words).toHaveLength(30);
   });
 
   it('snapshots the starting hand at creation, even during generation and filling', async () => {
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 50, itemCount: 1 }, NOW);
+    await configure({ words: 50, items: 1 });
     const opened = await act('min', 'create', { requestId: rid('new-config'), topic: '과일', lines: 3 }, NOW, async () => {
-      await saveAdminBingoConfig(d1(), grant, { wordCount: 30, itemCount: 4 }, NOW);
+      await configure({ words: 30, items: 4 });
       return WORDS;
     });
     expect(opened.bingo).toMatchObject({ wordCount: 30, itemCount: 4, game: { itemCount: 1, words: WORDS } });
     const gameId = opened.bingo.game!.id;
     await rejects(submit('min', gameId, ['stamp', 'peek']), 400, 'INVALID_ITEMS');
     const submitted = await submit('min', gameId, ['peek']);
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 50, itemCount: 8 }, NOW);
+    await configure({ words: 50, items: 8 });
     expect((await read()).version).toBe(submitted.version);
     await submit('siwon', gameId, ['box']);
     await act('min', 'cancel', { gameId });
@@ -728,11 +715,9 @@ describe('bingo: word and starter counts set by administrators', () => {
     expect(full.bingo.game!.plus!.mine!.hand).toEqual(BINGO_CHOICES);
   });
 
-  it('can run without items and leaves a zero count intact on older operator saves', async () => {
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 30, itemCount: 0 }, NOW);
-    expect(await saveAdminBingoConfig(d1(), grant, { wordCount: 50 }, NOW)).toEqual({ wordCount: 50, itemCount: 0 });
-    const change = await db.prepare("SELECT after_json FROM admin_changes WHERE target = 'bingo' ORDER BY rowid DESC LIMIT 1").first<string>('after_json');
-    expect(JSON.parse(change!)).toEqual({ wordCount: 50, itemCount: 0 });
+  it('can run without items', async () => {
+    await configure({ words: 30, items: 0 });
+    await configure({ words: 50 });
     const game = (await create()).bingo.game!;
     expect(game.itemCount).toBe(0);
     expect(game.plus).toBeUndefined();
@@ -741,7 +726,7 @@ describe('bingo: word and starter counts set by administrators', () => {
     await fixtureBoard('min', game.id, board());
     await rejects(act('min', 'board', { gameId: game.id, items: [] }), 400, 'INVALID_BOARD');
     for (const user of ['siwon', 'yeseo']) await fixtureBoard(user, game.id, board());
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 50, itemCount: 8 }, NOW);
+    await configure({ words: 50, items: 8 });
     await rejects(act('min', 'item', { gameId: game.id, item: 'stamp', expectedVersion: (await read()).version }), 409, 'CLASSIC_GAME');
     const afterLine = await callAll(game.id, WORDS.slice(0, 5));
     expect(afterLine.bingo.game!.plus).toBeUndefined();
@@ -751,7 +736,7 @@ describe('bingo: word and starter counts set by administrators', () => {
   it('continues pre-settings Plus games with two starters after the setting changes', async () => {
     const gameId = (await create()).bingo.game!.id;
     await db.prepare("UPDATE bingo_games SET calls_json = json_remove(calls_json, '$.plus.itemCount') WHERE id = ?").bind(gameId).run();
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 50, itemCount: 0 }, NOW);
+    await configure({ words: 50, items: 0 });
     const saved = await submit('min', gameId, ['stamp', 'peek']);
     expect(saved.bingo).toMatchObject({ itemCount: 0, game: { itemCount: 2, plus: { mine: { hand: ['stamp', 'peek'] } } } });
   });
@@ -760,10 +745,10 @@ describe('bingo: word and starter counts set by administrators', () => {
     const gameId = await seated(['min', 'siwon', 'yeseo']);
     const before = await read('siwon');
     expect(before.bingo.game!.status).toBe('playing');
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
+    await configure({ words: 30 });
     const after = await read('siwon');
     expect(after.version).toBe(before.version);
-    expect(after.bingo.game!.words).toHaveLength(BINGO_RULES.words);
+    expect(after.bingo.game!.words).toHaveLength(50);
     // A skip that names the version read before the change is not refused as stale.
     const late = NOW + BINGO_RULES.skipAfterMs;
     const skipped = await act('siwon', 'skip', { gameId, expectedTurnId: 'min', expectedVersion: before.version }, late);
@@ -771,24 +756,5 @@ describe('bingo: word and starter counts set by administrators', () => {
     // The new count is in place for the next game, and every screen re-reads when this one moves on.
     expect(skipped.version).toBeGreaterThan(before.version);
     expect(skipped.bingo.wordCount).toBe(30);
-  });
-
-  it('does not move the version while words are being made for a new game', async () => {
-    const before = await read();
-    await db.prepare("UPDATE bingo_state SET ai_claim = 'claim', ai_request = 'request', ai_claim_until = unixepoch('now') * 1000 + 60000 WHERE id = 1").run();
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
-    expect((await read()).version).toBe(before.version);
-    // A claim that ran out no longer holds the version.
-    await db.prepare("UPDATE bingo_state SET ai_claim_until = unixepoch('now') * 1000 - 1 WHERE id = 1").run();
-    await saveAdminBingoConfig(d1(), grant, { wordCount: 40 }, NOW);
-    expect((await read()).version).toBe(before.version + 1);
-  });
-
-  it('accepts only whole counts in range, and only from a signed-in administrator', async () => {
-    for (const itemCount of [-1, 9, 2.5, true, '3', null]) await rejects(saveAdminBingoConfig(d1(), grant, { wordCount: 30, itemCount }, NOW), 400, 'INVALID_BINGO_CONFIG');
-    for (const wordCount of [24, 101, 30.5, '40', undefined]) await rejects(saveAdminBingoConfig(d1(), grant, { wordCount }, NOW), 400, 'INVALID_BINGO_CONFIG');
-    await rejects(saveAdminBingoConfig(d1(), { ...grant, role: 'player' as never }, { wordCount: 40 }, NOW), 403, 'ADMIN_ONLY');
-    await rejects(saveAdminBingoConfig(d1(), { ...grant, sessionHash: 'missing' }, { wordCount: 40 }, NOW), 403, 'ADMIN_ONLY');
-    expect(await readAdminBingoConfig(d1())).toEqual({ wordCount: 50, itemCount: 2 });
   });
 });

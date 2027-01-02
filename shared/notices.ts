@@ -1,3 +1,5 @@
+import { isPostId } from './posts';
+
 /** 공지 (patch notes), shown in the notification centre's 공지 tab as posts.
  *
  * A post is written here with every game patch: what changed, in words a
@@ -16,9 +18,23 @@ export interface Notice {
   /** Picture over the newest post (under public/). Without one the characters stand there. */
   image?: string;
   imageLayout?: 'portrait';
+  /** Kept at the top by an operator (shared/posts.ts). */
+  pinned?: true;
 }
 
 export const NOTICES: readonly Notice[] = [
+  {
+    id: '2027-01-02-house-rules',
+    date: '2027-01-02',
+    title: '이벤트 카드와 ‘운영자에게 알리기’가 생겼어요',
+    summary: '이벤트가 열리면 홈에서 바로 보이고, 불편한 글은 운영자에게 알릴 수 있어요.',
+    items: [
+      { title: '이벤트는 홈에서', body: '보너스나 할인 이벤트가 열리면 홈에 카드가 떠요. 할인 중인 상품은 상점에 원래 가격도 함께 보여요.' },
+      { title: '불편한 글은 운영자에게 알리기', body: '수다방 메시지와 방명록 글을 운영자에게 알릴 수 있어요. 누가 알렸는지는 아무에게도 보이지 않아요.' },
+      { title: '게임 방법이 한눈에', body: '길게 이어지던 설명을 한 줄씩 나눴어요. 보상이나 마감 시각이 바뀌면 설명 속 숫자도 같이 바뀌어요.' },
+      { title: '비밀번호를 잊었다면', body: '운영자에게 말하면 임시 비밀번호를 받아요. 그 비밀번호로 들어와서 새 비밀번호를 정하면 돼요.' },
+    ],
+  },
   {
     id: '2026-12-31-olympics',
     date: '2026-12-31',
@@ -651,7 +667,7 @@ const IDS: ReadonlySet<string> = new Set(NOTICES.map(notice => notice.id));
 export const isNoticeId = (value: unknown): value is string => typeof value === 'string' && IDS.has(value);
 /** The ids a reader has opened, from what is stored for them (unknown ids dropped). */
 export function parseNoticesRead(json: string | null | undefined): string[] {
-  try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter(isNoticeId) : []; } catch { return []; }
+  try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter((id): id is string => isNoticeId(id) || isPostId(id)) : []; } catch { return []; }
 }
 // How many are unread is counted in src/notices-unread.ts, from the ids alone: the first screen does not load the posts.
 /** "2026-11-20" → "2026년 11월 20일". */

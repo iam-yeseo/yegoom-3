@@ -5,6 +5,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { ending, facts, pack, stages } from '../shared/case';
 import { formatClock, formatTime, HINT_MS, type EscapeRun, type EscapeState } from '../shared/escape';
 import { chapters, following, numberOf, season } from '../shared/season';
+import { setLiveRows } from '../shared/live';
 import { wiring } from '../worker/cases/101';
 import { playEscape } from '../worker/escape';
 import { allowGuestStart, GUEST_START_LIMIT, network, newGuest, readGuest } from '../worker/escape-guest';
@@ -17,6 +18,7 @@ describe('escape saves and rankings, on D1', () => {
     db = await worker.getD1Database('DB') as unknown as D1Database;
     await db.prepare('CREATE TABLE game_switches (game_id TEXT PRIMARY KEY, enabled INTEGER)').run();
     await db.prepare('CREATE TABLE login_attempts (bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires_at INTEGER NOT NULL)').run();
+    await db.prepare('CREATE TABLE ledger (id TEXT PRIMARY KEY, user_id TEXT, currency TEXT, amount INTEGER, reason TEXT, reference TEXT UNIQUE, created_at TEXT, week_start TEXT)').run();
     const sql = await readFile(new URL('../migrations/0061_escape.sql', import.meta.url), 'utf8')
       + await readFile(new URL('../migrations/0062_escape_episodes.sql', import.meta.url), 'utf8');
     for (const statement of sql.split(';')) if (statement.trim()) await db.prepare(statement).run();
@@ -73,6 +75,20 @@ describe('escape saves and rankings, on D1', () => {
     expect(JSON.stringify({ top: last.top, names: last.names })).not.toMatch(/시원|민지|예서|내부이름|shared/);
     await guest.start();
     expect((await guest.read()).progress).toEqual({ 101: { active: true, best: 200_111 } });
+  });
+
+  it('pays the first way out of an episode once, never for one already cleared, a guest or the operator', async () => {
+    const rows = async () => (await db.prepare('SELECT user_id, currency, amount, reason FROM ledger ORDER BY reference').all()).results;
+    const veteran = client('veteran', 'member');
+    await veteran.clear(140_000);
+    expect(await rows()).toEqual([]);
+    setLiveRows([{ key: 'escape.firstGold', at: 1, value: 300 }, { key: 'escape.firstScore', at: 1, value: 1.5 }]);
+    try {
+      const fresh = client('fresh', 'member');
+      for (const game of [veteran, client('passer'), client('boss2', 'operator'), fresh, fresh]) await game.clear(150_000);
+      expect(await rows()).toEqual([{ user_id: 'fresh', currency: 'gold', amount: 300, reason: '예굼방탈출 1편 첫 탈출' }, { user_id: 'fresh', currency: 'score', amount: 1.5, reason: '예굼방탈출 1편 첫 탈출' }]);
+      expect((await fresh.read()).best).toMatchObject({ ms: 150_000 });
+    } finally { setLiveRows([]); }
   });
 
   it('lets an operator finish without taking a place, and never shows the retired season', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ARCADE_RULES } from "../../shared/balance";
+import { ARCADE_RULES, rewardText } from "../../shared/balance";
 import { KICK, penaltyKeepers, type KickInput, type KickResult } from "../../shared/penalty-engine";
 import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
@@ -10,7 +10,7 @@ import { PenaltyController, type KickMode } from "../penalty/controller";
 import { STAGE } from "../penalty/render";
 import { SoundIcon } from "../components/SoundIcon";
 
-const { tries, score, gold } = ARCADE_RULES.penalty;
+const { tries } = ARCADE_RULES.penalty;
 
 /** What the player reads after each kick: what happened, then how to adjust. */
 export function kickCopy(result: KickResult): { title: string; detail: string } {
@@ -32,22 +32,12 @@ const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼�
 
 const COPY: ArcadeCopy = {
   title: "승부차기", tone: "mint", unit: "골", about: "골키퍼가 뛰는 쪽을 읽고\n반대로 차요",
-  facts: [["킥", `${tries}번`], ["1골마다", `${score}점 · ${gold}G`]],
+  get facts() { return [["킥", `${tries}번`], ["1골마다", rewardText(ARCADE_RULES.penalty.score, ARCADE_RULES.penalty.gold, "박수", " · ")]] as [string, string][]; },
   untilEnd: "끝까지 차야 기록돼요.", startLabel: "승부차기 시작하기",
   art: "/penalty/result.webp",
   nothing: "이번엔 골이 없었어요.",
   resultTitle: made => (made === tries ? `${tries}골 전부 성공!` : `${made}골 성공!`),
   resultLine: made => (made >= tries * 0.8 ? "골키퍼가 조용히 장갑을 벗었어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음엔 한 골 더! 골키퍼가 움직이는 반대쪽을 노려 보세요." : "골키퍼가 오늘 인생 경기를 했어요. 다음 세트에서 만회해요!"),
-  guide: hours => <>
-    <ol className="rule-list">
-      <li>휘슬이 울리면 골키퍼가 좌우로 움직여요. {KICK.windowMs / 1000}초 안에 공을 잡고 차고 싶은 쪽으로 쓸어 올리며 놓으면 슛!</li>
-      <li>쓸어 올린 방향으로 날아가요. 너무 기울이면 골대를 벗어나요.</li>
-      <li>빠르게 쓸어 올릴수록 공이 빠르고 높게 가요. 너무 세면 골대를 넘기고, 약하면 골키퍼가 여유 있게 막아요.</li>
-      <li>골키퍼는 움직이던 쪽으로 몸이 쏠려 있어요. <strong>골키퍼가 가는 반대쪽</strong>으로 차면 손이 훨씬 덜 닿아요.</li>
-      <li>뒤로 갈수록 골키퍼가 더 빠르고 더 멀리 닿아요. 같은 시간대에는 모두 같은 골키퍼 {tries}명을 만나요.</li>
-    </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 세트가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. {tries}번을 다 차면 한 번에 기록되고, 1골마다 {score}점 + {gold}G를 받아요. 중간에 나가면 미완료로 끝나요.</p>
-  </>,
 };
 
 export function Penalty(props: ArcadeScreenProps) {

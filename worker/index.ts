@@ -1,9 +1,16 @@
+import { CATCHMIND_ROUND } from './ledger-source';
+import { advancePosts, knownPosts, postsRoute, shownPosts } from './posts';
+import { isPostId } from '../shared/posts';
+import { AccountError, accountsRoute } from './accounts';
 import { AdminAccessError } from './admin-grant';
 import type { AttendanceState, BootstrapResponse, BootstrapSummary, GameId, GameState, GameResult, GameHistoryRound, User, LedgerEntry, NicknameTagView } from '../shared/types';
-import { ATTENDANCE_RULES, attendanceCycleDay, attendanceReward, attendanceTickets, CATCHMIND_RULES } from '../shared/balance';
-import { defaultPredictionRules, predictionPointsForRules } from '../shared/game-settings';
-import type { AdminState, PredictionRules } from '../shared/admin';
-import { AdminSettingsError, readAdminGames, readAdminChanges, saveGameSettings, readGameRules, rulesForRound, roundSnapshotWrites } from './game-settings';
+import { attendanceCycleDay, attendancePayout, attendanceReward, attendanceSince, attendanceTickets, CATCHMIND_RULES } from '../shared/balance';
+import { predictionPlaces, predictionPointsForRules, predictionRulesAt, storedPredictionRules } from '../shared/game-settings';
+import type { AdminState } from '../shared/admin';
+import type { PredictionRules } from '../shared/types';
+import { ConsoleError, cancelPlanned, loadConsole, readConsole, readConsoleHistory, saveConsole } from './console';
+import { publicValues } from '../shared/console-fields';
+import { rulesForRound, roundSnapshotWrites } from './game-settings';
 import { defaultCharacter, isArtKey, type ArtKey } from '../shared/characters';
 import { DUMMY_HASH, hashPassword, hashToken, randomToken, verifyPassword } from './crypto';
 import { PASSWORD_RULES, validNewPassword } from '../shared/password';
@@ -21,34 +28,37 @@ import { EscapeError, playEscape } from './escape';
 import { allowGuestStart, newGuest, readGuest } from './escape-guest';
 import { OlympicsError, finishOlympicGame, getOlympicDay, getOlympicsState, readOlympicsSummary, saveOlympicGame, settleOlympics, startOlympicGame } from './olympics';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
-import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
+import { BingoError, bingoRoute, readBingoSummary } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
 import { yachtSingleRoute } from './yacht-single';
 import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './chat';
-import { CHAT_RULES } from '../shared/chat';
+import { CHAT_OFF_MESSAGE, CHAT_RULES } from '../shared/chat';
+import type { ReportKind } from '../shared/reports';
 import { ROOM_PHOTO } from '../shared/myroom';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
+import { settleDayBest } from './day-best';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
 import { buyDome, dollsOnShow, RoomError, roomRoute, saveRoom } from './myroom';
 import { readReportedPhotos, readRoomPhoto, reportRoomPhoto, settlePhoto, uploadRoomPhoto } from './myroom-photos';
-import { guestbookBadge, leaveNote, readGuestbook, removeNote } from './guestbook';
+import { guestbookBadge, leaveNote, readGuestbook, removeNote, reportNote } from './guestbook';
+import { readReports, settleReport, tellOperators } from './reports';
 import { readVisits, visitRoom } from './myroom-visits';
 import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
 import { refillQuiz } from './quiz-ai';
-import { readAdminOperations, saveOperation } from './operation-settings';
-import { readHomeSchedule } from './solo-hours';
-import { GameSwitchError, isGameOff, readGameSwitches, saveGameSwitch } from './game-switches';
-import { GAME_OFF_MESSAGE, SHOP_OFF_MESSAGE, blockedWhileOff, isSwitchGame } from '../shared/game-switches';
-import { ClawError, getClawCollection, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
+import { soloWindows } from './solo-hours';
+import { GameSwitchError, isGameOff, readGamesOff, saveGameSwitch } from './game-switches';
+import { closedMessage } from '../shared/guides';
+import { blockedWhileOff, restsOn } from '../shared/game-switches';
+import { ClawError, getClawCollection, getClawState, getClawSummary, purchaseClawCoins, playClaw } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
 import { PhotoError } from './photos';
 import { PROFILE_PHOTO, LUCK_PHOTO } from '../shared/profile';
 import { LuckPhotoError, uploadLuckPhoto, readLuckPhoto, luckPhotoUrl } from './luck-photos';
-import { notificationsRoute, peekNotifications, readNotificationSummary, sendAdminNotification, NotificationError, notify } from './notifications';
+import { notificationsRoute, peekNotifications, readNotificationSummary, NotificationError, notify } from './notifications';
 import { pushAction, pushConfig, pushSettings, type PushEnv } from './push';
 import { dispatchPush } from './push-delivery';
 import { isNoticeId, parseNoticesRead } from '../shared/notices';
@@ -59,15 +69,15 @@ import { scoreGameDate } from '../shared/ranking-periods';
 import { CommuteError, adminCommuteLocation, checkArrival, confirmArrival } from './commute';
 import { StockError, commuteBaseline, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
 import { aiWriters, isAiProvider, openaiWriter, readAiStatus, saveAiSettings } from './stock-ai';
-import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, predictionDayOffReason, scoreCounts } from '../shared/balance';
+import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextOpenAt, playClosed, restReason, scoreCounts } from '../shared/balance';
 import { weeklyScores } from './weekly-scores';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
-interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
+interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null; rank_hidden: number; chat_off: number; temp_password_until: number | null }
 interface RoundRow { leave_at: number | null; arrival_method: 'gps' | 'manual' | null; answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
 interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
-interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
+interface BootstrapProfile extends ProfileRow { rank_hidden: number; gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
 interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string }
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -123,8 +133,10 @@ async function body(request: Request, maxBytes = 4096): Promise<Record<string, u
 async function requireUser(request: Request, env: Env, now: number): Promise<UserRow> {
   const token = sessionToken(request);
   if (!token) throw new HttpError(401, 'UNAUTHENTICATED', '로그인이 필요해요.');
-  const user = await env.DB.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1').bind(await hashToken(token), now).first<UserRow>();
+  const user = await env.DB.prepare(`SELECT u.*, (SELECT version FROM console_version WHERE id = 1) AS console_version
+    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`).bind(await hashToken(token), now).first<UserRow & { console_version: number }>();
   if (!user) throw new HttpError(401, 'UNAUTHENTICATED', '다시 로그인해 주세요.');
+  await loadConsole(env.DB, user.console_version);
   return user;
 }
 /** The equipped tag joined on the same row; no extra query. */
@@ -134,7 +146,8 @@ const EQUIPPED_TAG_JOIN = 'LEFT JOIN nickname_tags t ON t.user_id = u.id AND t.e
 function userView(user: UserRow, balance: { gold: number; weeklyScore: number; photo_version: number | null; tag_grade: NicknameTagGrade | null; tag_text: string | null } | null | undefined): User {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role,
     gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character,
-    photoVersion: balance?.photo_version ?? null, tag: tagOf(balance) };
+    photoVersion: balance?.photo_version ?? null, tag: tagOf(balance),
+    ...(user.chat_off ? { chatOff: true as const } : {}), ...(user.temp_password_until != null ? { mustChangePassword: true as const } : {}) };
 }
 async function publicUser(db: D1Database, user: UserRow, now: Date): Promise<User> {
   const balance = await db.prepare(`SELECT COALESCE(b.gold, 0) AS gold,
@@ -171,9 +184,12 @@ async function login(request: Request, env: Env, now: Date): Promise<Response> {
   if (!/^[a-z0-9_-]{2,32}$/.test(username) || typeof input.password !== 'string' || input.password.length < 1 || input.password.length > 128) throw new HttpError(400, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
   const address = request.headers.get('CF-Connecting-IP') ?? 'local';
   await consumeLoginLimit(env.DB, username, address, now.getTime());
-  const user = await env.DB.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').bind(username).first<UserRow>();
+  const user = await env.DB.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').bind(username).first<UserRow>();
   const passwordValid = await verifyPassword(input.password, user?.password_hash ?? DUMMY_HASH);
   if (!user || !passwordValid) throw new HttpError(401, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
+  // Only somebody who knows the password learns why it does not open.
+  if (!user.active) throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 멈춘 계정이에요. 운영자에게 물어봐 주세요.');
+  if (user.temp_password_until != null && user.temp_password_until <= now.getTime()) throw new HttpError(403, 'TEMPORARY_PASSWORD_EXPIRED', '임시 비밀번호를 쓸 수 있는 시간이 지났어요. 운영자에게 다시 받아 주세요.');
   const token = randomToken();
   const previousToken = sessionToken(request);
   const sessionWrites = await env.DB.batch([
@@ -227,7 +243,7 @@ async function changePassword(request: Request, env: Env, user: UserRow): Promis
   const [tokenHash, previousTokenHash] = await Promise.all([hashToken(token), hashToken(sessionToken(request)!)]);
   const committedAt = Date.now();
   const writes = await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND active = 1
+    env.DB.prepare(`UPDATE users SET password_hash = ?, temp_password_until = NULL WHERE id = ? AND password_hash = ? AND active = 1
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?) RETURNING id`)
       .bind(passwordHash, user.id, user.password_hash, previousTokenHash, committedAt),
     // users_revoke_sessions runs inside the UPDATE. changes() observes the
@@ -260,29 +276,28 @@ async function roundResults(db: D1Database, id: GameId, date: string, answer: st
 }
 function calculateResults(rows: PredictionRow[], id: GameId, answer: string, rules: PredictionRules, counted: boolean): GameResult[] {
   const differences = rows.map(row => valueDifference(id, row.value, answer));
-  const closest = Math.min(...differences);
+  const places = predictionPlaces(rules, differences);
   return rows.map((row, index) => {
-    const difference = differences[index]!;
-    const isFirst = difference === closest;
-    const participationGold = rules.participationGold;
-    const firstGold = isFirst ? rules.firstGold : 0;
+    const difference = differences[index]!, { place, score: bonus, gold: placeGold } = places[index]!;
+    const participationGold = rules.participationGold, placeScore = counted ? bonus : 0;
     return { playerId: row.player_id, username: row.username, displayName: row.display_name, character: row.character ?? defaultCharacter(row.username), photoVersion: row.photo_version,
-      value: row.value, difference, score: counted ? predictionPointsForRules(rules, difference) : 0, isFirst,
-      participationGold, firstGold, gold: participationGold + firstGold };
+      value: row.value, difference, score: counted ? predictionPointsForRules(rules, difference) + placeScore : 0, place, isFirst: place === 1,
+      participationGold, placeScore, placeGold, gold: participationGold + placeGold };
   }).sort((left, right) => left.difference - right.difference);
 }
+
+/** A round's own rules. Only rounds from before the snapshots (and ones nobody joined yet) fall back to those of its day. */
+const rulesOf = (id: GameId, date: string, saved: string | null) =>
+  saved ? storedPredictionRules(id, saved) : predictionRulesAt(id, kstTimestamp(date, '00:00:00'));
 
 /** Published answers and predictions are immutable. Each round's payouts and
  * completion marker commit together; references also make concurrent calls safe.
  * Scan past rounds too, since the first visit after a reveal may be on a new day. */
 async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
-  const rounds = (await db.prepare(`SELECT r.game_id, r.round_date, r.answer, r.hint, r.reveal_at, r.revealed_at,
-      COALESCE(r.settings_json, (SELECT settings_json FROM game_settings
-        WHERE game_id = r.game_id AND effective_from <= r.round_date ORDER BY effective_from DESC LIMIT 1),
-        CASE r.game_id ${GAME_IDS.map(id => `WHEN '${id}' THEN ?`).join(' ')} END) AS settings_json
+  const rounds = (await db.prepare(`SELECT r.game_id, r.round_date, r.answer, r.hint, r.reveal_at, r.revealed_at, r.settings_json
     FROM game_rounds r WHERE r.settled_at IS NULL AND r.leave_at IS NULL AND r.answer IS NOT NULL
     AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) ORDER BY r.round_date, r.game_id`)
-    .bind(...GAME_IDS.map(id => JSON.stringify(defaultPredictionRules(id))), now.getTime()).all<UnsettledRound>()).results;
+    .bind(now.getTime()).all<UnsettledRound>()).results;
   if (!rounds.length) return;
   // JSON keys keep the captured round set stable without exceeding D1's bound
   // parameter limit after a long absence. No per-round database calls are needed.
@@ -303,7 +318,7 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
   }
   const writes: D1PreparedStatement[] = [];
   for (const round of rounds) {
-    const rules = JSON.parse(round.settings_json!) as PredictionRules;
+    const rules = rulesOf(round.game_id, round.round_date, round.settings_json);
     // Settlement needs amounts, not photo metadata; result displays load their
     // current profile metadata independently after payment has committed.
     const results = calculateResults(byRound.get(`${round.game_id}:${round.round_date}`) ?? [], round.game_id, round.answer!, rules, answerCounts(round));
@@ -311,7 +326,7 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
     for (const result of results) {
       for (const [kind, currency, amount, reason] of [
         ['score', 'score', result.score, `${GAME_RULES[round.game_id].title} 예측 점수`],
-        ['first', 'gold', result.firstGold, `${GAME_RULES[round.game_id].title} 1등`],
+        ['first', 'gold', result.placeGold, `${GAME_RULES[round.game_id].title} ${result.place}등`],
       ] as const) {
         if (amount === 0) continue;
         writes.push(db.prepare(`INSERT OR IGNORE INTO ledger
@@ -343,7 +358,7 @@ async function readHistory(db: D1Database, user: UserRow, id: GameId, now: Date)
   // Evidence photos are kept for the day only (nightly housekeeping deletes
   // older ones), so history carries no photo.
   return Promise.all(rounds.map(async round => {
-    const rules = await readGameRules(db, id, round.round_date, round.settings_json);
+    const rules = rulesOf(id, round.round_date, round.settings_json);
     return { roundDate: round.round_date, answer: round.answer,
       ...(id === 'commute' && { arrivalMethod: round.arrival_method }),
       results: await roundResults(db, id, round.round_date, round.answer, rules, answerCounts(round)) };
@@ -356,14 +371,13 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
   sharedProfiles?: Promise<ProfileRow[]>): Promise<GameState[]> {
   const date = kstDate(now);
   const [rounds, predictions, profiles] = await Promise.all([
-    db.prepare(`WITH selected(game_id, defaults) AS (VALUES ${ids.map(() => '(?, ?)').join(', ')})
-      SELECT s.game_id, r.answer, r.hint, r.reveal_at, r.revealed_at, r.leave_at, r.arrival_method,
-        COALESCE(r.settings_json, (SELECT settings_json FROM game_settings
-          WHERE game_id = s.game_id AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1), s.defaults) AS settings_json,
+    db.prepare(`WITH selected(game_id) AS (VALUES ${ids.map(() => '(?)').join(', ')})
+      SELECT s.game_id, r.answer, r.hint, r.reveal_at, r.revealed_at, r.leave_at, r.arrival_method, r.settings_json,
+        EXISTS (SELECT 1 FROM game_switches WHERE game_id = s.game_id AND enabled = 0) AS off,
         CASE WHEN s.game_id = 'luck' THEN (SELECT version FROM luck_photos WHERE round_date = ?) END AS luck_photo_version
       FROM selected s LEFT JOIN game_rounds r ON r.game_id = s.game_id AND r.round_date = ?`)
-      .bind(...ids.flatMap(id => [id, JSON.stringify(defaultPredictionRules(id))]), date, date, date)
-      .all<RoundRow & { game_id: GameId; luck_photo_version: number | null }>(),
+      .bind(...ids, date, date)
+      .all<RoundRow & { game_id: GameId; luck_photo_version: number | null; off: number }>(),
     db.prepare(`SELECT p.game_id, p.player_id, p.value, u.username, u.display_name, u.role, u.character,
         CASE WHEN photo.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM predictions p JOIN users u ON u.id = p.player_id LEFT JOIN user_photos photo ON photo.user_id = u.id
@@ -378,13 +392,14 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
   return Promise.all(ids.map(async (id): Promise<GameState> => {
     const identity = GAME_RULES[id];
     const round = rounds.results.find(row => row.game_id === id)!;
-    const rules = JSON.parse(round.settings_json!) as PredictionRules;
+    // Switched off, a round somebody has joined still goes on for its author; it only takes no new prediction.
+    const rules = { ...rulesOf(id, date, round.settings_json), ...(!round.settings_json && round.off ? { enabled: false } : {}) };
     const revealed = round.answer != null && (round.revealed_at != null || (round.reveal_at != null && round.reveal_at <= now.getTime()));
-    const dayOff = round.leave_at != null ? 'leave' : predictionDayOffReason(date);
+    const dayOff = round.leave_at != null ? 'leave' : restReason(id, date);
     const author = user.role === 'player' && user.username === identity.author;
     const canSetAnswer = !dayOff && rules.enabled && author && !revealed
       && (id !== 'commute' || round.answer == null);
-    const closed = dayOff || !rules.enabled || revealed || now.getTime() >= kstTimestamp(date, rules.deadline);
+    const closed = dayOff || !rules.enabled || round.off || revealed || now.getTime() >= kstTimestamp(date, rules.deadline);
     const gamePredictions = predictions.results.filter(row => row.game_id === id);
     const submitted = new Set(gamePredictions.map(row => row.player_id));
     return {
@@ -410,7 +425,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
       canEditAnswer: canSetAnswer,
       canTakeLeave: id !== 'wake' && canSetAnswer,
       canReveal: !dayOff && rules.enabled && id !== 'wake' && author && !revealed && round.answer != null,
-      dayOff: dayOff ? { reason: dayOff, nextOpenAt: new Date(nextPredictionOpenAt(date)).toISOString() } : null,
+      dayOff: dayOff ? { reason: dayOff, nextOpenAt: new Date(nextOpenAt(id, date)).toISOString() } : null,
     };
   }));
 }
@@ -421,7 +436,7 @@ async function weeklyDailyScores(db: D1Database, userId: string, now: Date): Pro
   const monday = weekStart(now);
   // The profile's recent-entry limit must not truncate this week's chart.
   const rows = (await db.prepare(`SELECT l.amount, l.reference, l.created_at, r.round_date AS game_date FROM ledger l
-    LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+    LEFT JOIN catchmind_rounds r ON r.id = ${CATCHMIND_ROUND}
     WHERE l.user_id = ? AND l.currency = 'score' AND l.week_start = ?`)
     .bind(userId, monday).all<{ amount: number; reference: string; created_at: string; game_date: string | null }>()).results;
   const daily = [0, 0, 0, 0, 0, 0, 0];
@@ -434,21 +449,20 @@ async function weeklyDailyScores(db: D1Database, userId: string, now: Date): Pro
 }
 async function readAttendance(db: D1Database, user: UserRow, now: Date, selectedMonth?: string): Promise<AttendanceState> {
   const today = kstDate(now);
-  const yesterday = kstDate(new Date(now.getTime() - 86_400_000));
   const month = selectedMonth ?? today.slice(0, 7);
   if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'INVALID_MONTH', '조회할 달을 YYYY-MM 형식으로 입력해 주세요.');
   const [recent, history] = await Promise.all([
-    db.prepare('SELECT date, streak FROM attendance WHERE user_id = ? AND date IN (?, ?)')
-      .bind(user.id, today, yesterday).all<{ date: string; streak: number }>(),
+    db.prepare('SELECT date, streak FROM attendance WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date DESC LIMIT 2')
+      .bind(user.id, attendanceSince(today), today).all<{ date: string; streak: number }>(),
     db.prepare('SELECT date FROM attendance WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date')
       .bind(user.id, `${month}-01`, `${month}-31`).all<{ date: string }>(),
   ]);
   const claimed = recent.results.find(row => row.date === today);
-  const previous = recent.results.find(row => row.date === yesterday);
+  const previous = recent.results.find(row => row.date < today);
   const streak = claimed?.streak ?? (previous?.streak ?? 0) + 1;
-  const days = history.results.map(row => row.date);
+  const days = history.results.map(row => row.date), { open } = attendancePayout(today);
   return { today, claimed: Boolean(claimed), streak, cycleDay: attendanceCycleDay(streak), reward: attendanceReward(streak),
-    canClaim: user.role === 'player' && !claimed, month, monthCount: days.length, days };
+    canClaim: user.role === 'player' && !claimed && open, resting: !open, month, monthCount: days.length, days };
 }
 
 async function claimAttendance(request: Request, env: Env, user: UserRow, now: Date): Promise<Response> {
@@ -456,25 +470,27 @@ async function claimAttendance(request: Request, env: Env, user: UserRow, now: D
   await body(request); // The authenticated user and server KST day are authoritative.
   now = new Date();
   const today = kstDate(now);
-  const yesterday = kstDate(new Date(now.getTime() - 86_400_000));
+  const { open, cycle } = attendancePayout(today);
+  if (!open) throw new HttpError(409, 'ATTENDANCE_REST', '오늘은 출석을 쉬는 날이에요. 이어 온 날은 그대로 있어요.');
   const dayStart = kstTimestamp(today, '00:00:00');
   const dayEnd = dayStart + 86_400_000;
   const awardId = crypto.randomUUID();
   const tickets = attendanceTickets(today);
   const writes = await env.DB.batch([
-    // Read yesterday's streak inside the write, so concurrent claims cannot
+    // Read the last day's streak inside the write, so concurrent claims cannot
     // overwrite a stored streak or create a second attendance for this day.
     env.DB.prepare(`INSERT OR IGNORE INTO attendance (user_id, date, streak, created_at)
-      SELECT u.id, ?, COALESCE((SELECT streak + 1 FROM attendance WHERE user_id = u.id AND date = ?), 1), ?
+      SELECT u.id, ?, COALESCE((SELECT streak + 1 FROM attendance WHERE user_id = u.id AND date >= ? AND date < ? ORDER BY date DESC LIMIT 1), 1), ?
       FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1
       AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?`)
-      .bind(today, yesterday, now.toISOString(), user.id, dayStart, dayEnd),
+      .bind(today, attendanceSince(today), today, now.toISOString(), user.id, dayStart, dayEnd),
     env.DB.prepare(`INSERT OR IGNORE INTO ledger
       (id, user_id, currency, amount, reason, reference, created_at)
-      SELECT ?, user_id, 'gold', CASE WHEN streak % ? = 0 THEN ? ELSE ? END, '출석 체크', ?, ?
-      FROM attendance WHERE user_id = ? AND date = ? AND changes() = 1`)
-      .bind(awardId, ATTENDANCE_RULES.cycleLength, ATTENDANCE_RULES.cycleGold, ATTENDANCE_RULES.dailyGold,
-        `attendance:${today}:${user.id}`, now.toISOString(), user.id, today),
+      SELECT ?, a.user_id, 'gold', g.value, '출석 체크', ?, ?
+      FROM attendance a JOIN json_each(?) g ON g.key = (a.streak - 1) % ?
+      WHERE a.user_id = ? AND a.date = ? AND changes() = 1 AND g.value > 0`)
+      .bind(awardId,
+        `attendance:${today}:${user.id}`, now.toISOString(), JSON.stringify(cycle), cycle.length, user.id, today),
     // Both coupons depend on this attempt's new gold award, not changes() from
     // the preceding coupon. A saved/queued retry cannot backfill or pay twice.
     ...([
@@ -494,7 +510,7 @@ async function claimAttendance(request: Request, env: Env, user: UserRow, now: D
   }
   const attendance = await readAttendance(env.DB, user, now);
   if (!attendance.claimed) throw new HttpError(403, 'CANNOT_ATTEND', '플레이어만 출석할 수 있어요.');
-  return json({ attendance, user: await publicUser(env.DB, user, now), awarded: writes[1]!.meta.changes > 0 });
+  return json({ attendance, user: await publicUser(env.DB, user, now), awarded: writes[0]!.meta.changes > 0 });
 }
 
 async function updateCharacter(request: Request, env: Env, user: UserRow, now: Date): Promise<Response> {
@@ -521,12 +537,13 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   await settleDueLotto(env.DB, now);
   // Tonight's medals pay gold too.
   await settleOlympics(env.DB, now.getTime());
-  const [vault, quiz, snack, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readSnackSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
+  const windows = soloWindows(now.getTime());
+  const [vault, quiz, snack, gamesOff] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readSnackSummary(env.DB, user, now), readGamesOff(env.DB, now)]);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   // This week's scores come from the Worker's running totals: summing the ledger here on every poll was most of the read.
   // The room's change counter rides along as a scalar (one index read): the PC home shows the newest messages.
-  const profileRows = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  const profileRows = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.rank_hidden,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,
@@ -536,13 +553,13 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'> & { chatVersion: number }>();
   const profiles = Promise.all([profileRows, weeklyScores(env.DB, weekStart(now), now.getTime())])
     .then(([result, scores]): BootstrapProfile[] => result.results.map(({ chatVersion: _chatVersion, ...row }) => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock, olympics] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice: _usualPrice, ...dailyFree }, launchGift, { notifications, posts }, lottoNotice, rankResults, stock, olympics] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
     includeHistory ? weeklyDailyScores(env.DB, user.id, now) : null,
     readAttendance(env.DB, user, now),
-    readKujiSummary(env.DB),
+    readKujiSummary(env.DB, now),
     readCatchmindSummary(env.DB),
     getClawSummary(env.DB, user, now.getTime()),
     getFreeThrowSummary(env.DB, user, now.getTime(), windows),
@@ -565,17 +582,18 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
     .sort((left, right) => right.weeklyScore - left.weeklyScore)
     .map(player => ({ id: player.id, username: player.username, displayName: player.display_name,
-      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
+      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player), ...(player.rank_hidden ? { rankHidden: true as const } : {}) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json), posts: shownPosts(posts, now.getTime()),
     chatVersion: (await profileRows).results[0]?.chatVersion ?? 0,
-    rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
+    rankResults, stock, gamesOff, settings: publicValues(now.getTime()), serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
 async function rejectGameWrite(db: D1Database, id: GameId, date: string, code: string, message: string): Promise<never> {
   if (kstDate(new Date()) !== date) throw new HttpError(409, 'ROUND_CHANGED', '새로운 하루가 시작됐어요. 화면을 새로고침해 주세요.');
-  if (!(await rulesForRound(db, id, date)).enabled) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
+  const rules = await rulesForRound(db, id, date);
+  if (!rules.enabled || (rules.off && code === 'PREDICTION_CLOSED')) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
   throw new HttpError(409, code, message);
 }
 async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId, action: string, now: Date): Promise<Response> {
@@ -586,7 +604,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
   const identity = GAME_RULES[id];
   const author = user.role === 'player' && user.username === identity.author;
   const rules = await rulesForRound(env.DB, id, date);
-  if (predictionDayOff(date)) throw new HttpError(409, 'GAME_OFF', '주말과 공휴일에는 예측 게임을 쉬어요.');
+  if (restReason(id, date)) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬는 날이에요.');
   if (!rules.enabled) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
   const start = kstTimestamp(date, '00:00:00');
   if (id === 'commute' && (action === 'location' || action === 'arrive')) {
@@ -615,6 +633,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     if (user.role !== 'player' || author) throw new HttpError(403, 'CANNOT_PREDICT', '이 게임의 예측에 참여할 수 없어요.');
     if (!validValue(id, input.value)) throw new HttpError(400, 'INVALID_VALUE', id === 'luck' ? '0부터 100 사이의 정수를 입력해 주세요.' : '시간을 00:00:00부터 23:59:59 사이로 입력해 주세요.');
+    if (rules.off) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
     if (now.getTime() >= kstTimestamp(date, rules.deadline)) throw new HttpError(409, 'PREDICTION_CLOSED', '오늘의 예측이 마감됐어요.');
     // ADMIN_RULES_WRITE_BOUNDARY: snapshots and their first activity commit together.
     const writes = await env.DB.batch([
@@ -622,6 +641,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
       env.DB.prepare(`INSERT INTO predictions (game_id, round_date, player_id, value, updated_at)
         SELECT ?, ?, ?, ?, ? FROM game_rounds WHERE game_id = ? AND round_date = ?
           AND json_extract(settings_json, '$.enabled') = 1 AND leave_at IS NULL AND revealed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM game_switches s WHERE s.game_id = game_rounds.game_id AND s.enabled = 0)
           AND (reveal_at IS NULL OR reveal_at > unixepoch('now') * 1000)
           AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
           AND unixepoch('now') * 1000 < unixepoch(? || 'T' || json_extract(settings_json, '$.deadline') || '+09:00') * 1000
@@ -708,10 +728,9 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
 }
 async function adminState(env: Env, now: Date): Promise<AdminState> {
   const db = env.DB;
-  const [operations, games, claw, bingo, switches, changes, marketHolidays, ai, stockNews] = await Promise.all([readAdminOperations(db, now), readAdminGames(db, now), readAdminClawConfig(db), readAdminBingoConfig(db), readGameSwitches(db), readAdminChanges(db),
-    readMarketHolidays(db, now.getTime()), readAiStatus(db, kstDate(now), { anthropic: !!env.ANTHROPIC_API_KEY, openai: !!env.OPENAI_API_KEY }), readAdminStockNews(db, now.getTime())]);
-  return { today: kstDate(now), tomorrow: kstDate(new Date(now.getTime() + 86_400_000)), operations, games, claw, bingo, switches, changes, marketHolidays,
-    stock: { ai, news: stockNews }, serverTime: now.toISOString() };
+  const [state, marketHolidays, ai, news] = await Promise.all([readConsole(db, now.getTime()), readMarketHolidays(db, now.getTime()),
+    readAiStatus(db, kstDate(now), { anthropic: !!env.ANTHROPIC_API_KEY, openai: !!env.OPENAI_API_KEY }), readAdminStockNews(db, now.getTime())]);
+  return { ...state, today: kstDate(now), marketHolidays, stock: { ai, news } };
 }
 async function api(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
@@ -743,6 +762,9 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, '', 0) });
   }
   const user = await requireUser(request, env, now.getTime());
+  // Somebody who came in with a temporary password chooses their own before anything else.
+  if (user.temp_password_until != null && url.pathname !== '/api/me/password')
+    throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', '새 비밀번호를 정한 뒤에 시작할 수 있어요.');
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
     url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname.startsWith('/api/myroom/') || url.pathname.startsWith('/api/olympics/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
@@ -801,49 +823,35 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       if (input?.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요.');
       return json({ location: await adminCommuteLocation(env.DB, admin, input) });
     }
-    const gameSettings = /^\/api\/admin\/games\/([^/]+)$/.exec(url.pathname);
-    if (gameSettings && isGameId(gameSettings[1]!)) {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
+    const change = async (method = 'PUT') => {
+      if (request.method !== method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      const input = await body(request, 64 * 1024);
       if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      await saveGameSettings(env.DB, admin, gameSettings[1], input, new Date());
+      return input;
+    };
+    if (url.pathname === '/api/admin/settings') {
+      await saveConsole(env.DB, admin, await change(), Date.now());
       return json(await adminState(env, new Date()));
     }
-    const operation = /^\/api\/admin\/operations\/([^/]+)$/.exec(url.pathname);
-    if (operation) {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
-      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      await saveOperation(env.DB, admin, operation[1]!, input, new Date());
+    const planned = /^\/api\/admin\/settings\/([\w-]{1,64})$/.exec(url.pathname);
+    if (planned) {
+      await change('DELETE');
+      await cancelPlanned(env.DB, admin, planned[1]!, Date.now());
       return json(await adminState(env, new Date()));
     }
-    if (url.pathname === '/api/admin/claw') {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
-      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      await saveAdminClawConfig(env.DB, admin, input, new Date());
-      return json(await adminState(env, new Date()));
-    }
-    if (url.pathname === '/api/admin/bingo') {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
-      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      await saveAdminBingoConfig(env.DB, admin, input, new Date());
-      return json(await adminState(env, new Date()));
+    if (url.pathname === '/api/admin/history' && request.method === 'GET') {
+      return json(await readConsoleHistory(env.DB, { before: url.searchParams.get('before'), kind: url.searchParams.get('kind') }));
     }
     const switchMatch = /^\/api\/admin\/game-switches\/([a-z-]{1,32})$/.exec(url.pathname);
     if (switchMatch) {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
-      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      await saveGameSwitch(env.DB, admin, switchMatch[1], input, new Date());
+      await saveGameSwitch(env.DB, admin, switchMatch[1], await change(), new Date());
       return json(await adminState(env, new Date()));
     }
-    if (url.pathname === '/api/admin/notifications') {
-      if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      await sendAdminNotification(env.DB, admin, await body(request), now);
-      return json(await readNotificationSummary(env.DB, user.id, now));
+    if (url.pathname === '/api/admin/accounts' || url.pathname.startsWith('/api/admin/accounts/')) {
+      return json(await accountsRoute(env.DB, admin, url.pathname.slice('/api/admin/accounts'.length), request.method, url.searchParams, () => change('POST'), now));
     }
+    const postMatch = /^\/api\/admin\/posts(?:\/([\w-]{1,90}))?$/.exec(url.pathname);
+    if (postMatch) return json(await postsRoute(env.DB, admin, postMatch[1] ?? '', request.method, change));
     if (url.pathname === '/api/admin/stock/ai') {
       if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
       const input = await body(request);
@@ -870,11 +878,14 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     }
     const reportedMatch = /^\/api\/admin\/myroom\/photos\/([\w-]{1,128})$/.exec(url.pathname);
     if (reportedMatch) {
-      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      const input = await body(request);
-      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-      return json(await settlePhoto(env.DB, admin, reportedMatch[1]!, input, new Date()));
+      return json(await settlePhoto(env.DB, admin, reportedMatch[1]!, await change(), new Date()));
     }
+    if (url.pathname === '/api/admin/reports') {
+      if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      return json({ reports: await readReports(env.DB, now.getTime()) });
+    }
+    const reportMatch = /^\/api\/admin\/reports\/(chat|guestbook)\/(\d{1,15})$/.exec(url.pathname);
+    if (reportMatch) return json({ reports: await settleReport(env.DB, admin, reportMatch[1] as ReportKind, Number(reportMatch[2]), await change(), Date.now()) });
     const holidayMatch = /^\/api\/admin\/market-holidays(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(url.pathname);
     if (holidayMatch) {
       if (request.method === 'POST' && !holidayMatch[1]) {
@@ -891,7 +902,8 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   // it stays possible, and a set or run already under way can still be closed.
   const bungeo = url.pathname === '/api/bungeo' && request.method === 'POST' ? await body(request, 64 * 1024) : undefined;
   const paused = user.role === 'admin' || bungeo?.op === 'sync' ? null : blockedWhileOff(url.pathname, request.method);
-  if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', isSwitchGame(paused) ? GAME_OFF_MESSAGE : SHOP_OFF_MESSAGE);
+  if (paused && restsOn(paused, kstDate(now))) throw new HttpError(409, 'GAME_RESTING', closedMessage(paused, 'rest'));
+  if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', closedMessage(paused, 'off'));
   if (url.pathname === '/api/bungeo') {
     if (request.method !== 'GET' && request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await bungeoRoute(env.DB, user, bungeo));
@@ -899,13 +911,16 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   if (url.pathname === '/api/chat') {
     if (request.method === 'GET') return json(await readChat(env.DB, user, url.searchParams, now.getTime()));
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (user.chat_off) throw new HttpError(403, 'CHAT_READ_ONLY', CHAT_OFF_MESSAGE);
     const input = await body(request, Math.ceil(CHAT_RULES.photo.maxBytes / 3) * 4 + 4096);
     return json(await sendChat(env.DB, user, input));
   }
-  const chatMatch = /^\/api\/chat\/(\d{1,15})\/(photo|reaction)$/.exec(url.pathname);
+  const chatMatch = /^\/api\/chat\/(\d{1,15})\/(photo|reaction|report)$/.exec(url.pathname);
   if (chatMatch) {
     const id = Number(chatMatch[1]);
-    if (request.method === 'GET' && chatMatch[2] === 'photo') return readChatPhoto(env.DB, id, now.getTime());
+    if (request.method === 'GET' && chatMatch[2] === 'photo') return readChatPhoto(env.DB, id, now.getTime(), user.role === 'admin');
+    if (request.method === 'POST' && chatMatch[2] === 'report') return json(await tellOperators(env.DB, user, 'chat', id, await body(request, 1024), now.getTime()));
+    if (user.chat_off) throw new HttpError(403, 'CHAT_READ_ONLY', CHAT_OFF_MESSAGE);
     if (request.method === 'PUT' && chatMatch[2] === 'reaction') return json(await reactToChat(env.DB, user, id, await body(request)));
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   }
@@ -1078,11 +1093,12 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await guestbookBadge(env.DB, user));
   }
-  const book = /^\/api\/myroom\/guestbook\/([\w-]{1,64})(?:\/(\d{1,15})\/remove)?$/.exec(url.pathname);
+  const book = /^\/api\/myroom\/guestbook\/([\w-]{1,64})(?:\/(\d{1,15})\/(remove|report))?$/.exec(url.pathname);
   if (book) {
-    const [, room, entry] = book;
+    const [, room, entry, act] = book;
     if (!entry && request.method === 'GET') return json(await readGuestbook(env.DB, user, room, url.searchParams.get('before')));
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (act === 'report') return json(await reportNote(env.DB, user, room, Number(entry), await body(request, 1024), now.getTime()));
     return json(entry ? await removeNote(env.DB, user, room, Number(entry))
       : await leaveNote(env.DB, user, room, await body(request, 1024), now.getTime()));
   }
@@ -1189,11 +1205,12 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     // A notice (shared/notices.ts) is read once it has been opened; the ids are kept on the reader's row.
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     const ids = (await body(request)).ids;
-    if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every(isNoticeId)) throw new HttpError(400, 'INVALID_NOTICE', '공지를 확인해 주세요.');
+    if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every(id => isNoticeId(id) || isPostId(id))) throw new HttpError(400, 'INVALID_NOTICE', '공지를 확인해 주세요.');
+    const posts = new Set(await knownPosts(env.DB, ids.filter(isPostId), now.getTime())), opened = ids.filter(id => isNoticeId(id) || posts.has(id));
     // One statement merges the new ids into the stored list, so two devices opening different notices both count.
     const row = await env.DB.prepare(`UPDATE users SET notices_read_json = (SELECT json_group_array(value) FROM (
         SELECT value FROM json_each(COALESCE(users.notices_read_json, '[]')) UNION SELECT value FROM json_each(?)))
-      WHERE id = ? RETURNING notices_read_json`).bind(JSON.stringify(ids), user.id).first<{ notices_read_json: string | null }>();
+      WHERE id = ? RETURNING notices_read_json`).bind(JSON.stringify(opened), user.id).first<{ notices_read_json: string | null }>();
     return json({ noticesRead: parseNoticesRead(row?.notices_read_json) });
   }
   if (url.pathname === '/api/achievements') {
@@ -1214,7 +1231,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const period = url.searchParams.get('period');
     const before = url.searchParams.get('before');
     return json(url.searchParams.get('view') === 'history'
-      ? await readRankingHistory(env.DB, period, before, now)
+      ? await readRankingHistory(env.DB, user, period, before, now)
       : await readRanking(env.DB, user, period, before, now));
   }
   const catchmindImageMatch = /^\/api\/catchmind\/rounds\/([^/]+)\/image$/.exec(url.pathname);
@@ -1311,8 +1328,9 @@ async function settleRankingsAfterGames(db: D1Database, at: Date): Promise<void>
 export default {
   /** One Cron every 10 minutes: daily housekeeping at 00:00 KST, ranking
    * payouts still owed, and the stock market's ticks while it is open. */
-  scheduled(event: ScheduledController, env: Env, context: ExecutionContext) {
+  async scheduled(event: ScheduledController, env: Env, context: ExecutionContext) {
     const at = new Date(event.scheduledTime);
+    await loadConsole(env.DB);
     if (kstTime(at) < '00:10:00') context.waitUntil(maintainDatabase(env.DB, at));
     else context.waitUntil(expiredLoginAttempts(env.DB, at).run());
     // Every run, not only the first after midnight: a failed or missed payout
@@ -1320,10 +1338,12 @@ export default {
     const settlements: Promise<unknown>[] = [settleRankingsAfterGames(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
     settlements.push(advanceVault(env.DB, at));
+    settlements.push(settleDayBest(env.DB, at));
     // A question opens and closes on this ten-minute mark. New ones are written after that.
     settlements.push(advanceQuiz(env.DB, at));
     // 22:00 falls on this cron too. A missed evening is given by the next run or the next visitor.
     settlements.push(settleOlympics(env.DB, at.getTime()));
+    settlements.push(advancePosts(env.DB, at.getTime()));
     if (env.OPENAI_API_KEY) context.waitUntil(refillQuiz(env.DB, openaiWriter(env.OPENAI_API_KEY), at));
     if (FEATURES.stock && env.STOCK_SEED_SECRET && stockCronDue(at.getTime())) {
       const writers = aiWriters({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY });
@@ -1350,7 +1370,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof CommuteError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof OlympicsError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
+      if (error instanceof HttpError || error instanceof CommuteError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof ConsoleError || error instanceof AccountError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof OlympicsError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

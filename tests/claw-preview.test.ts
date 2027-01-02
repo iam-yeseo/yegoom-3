@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAW_RULES } from '../shared/balance';
-import type { AdminClawConfig } from '../shared/admin';
 import * as boards from '../shared/claw-board';
 import * as physics from '../shared/claw-physics';
 import { createClawPreview, previewClawSummary } from '../src/claw-preview';
@@ -36,18 +35,7 @@ describe('offline admin claw preview', () => {
     expect(preview.gold).toBe(0); expect(preview.score).toBe(0); expect(preview.ledger).toEqual([]);
   });
 
-  it('uses the current local config for the next play while retaining already computed results', () => {
-    let config: AdminClawConfig = { payoutEvery: 50, weakPickup: .05, weakCarry: .05 };
-    const preview = createClawPreview({ admin: true, getConfig: () => config });
-    const input = { requestId: 'admin-preview-config-first', version: preview.read().version, x: .05 };
-    const first = preview.play(input);
-    expect(first.result!.grip.strong).toBe(false);
-    config = { payoutEvery: 1, weakPickup: 1, weakCarry: 1 };
-    expect(preview.play(input).result).toEqual(first.result);
-    vi.advanceTimersByTime(CLAW_RULES.playDurationMs);
-    const next = preview.play({ ...input, requestId: 'admin-preview-config-next', version: first.version });
-    expect(next.result!.grip).toEqual({ strong: true, pickup: 1, carry: 1 });
-    expect(preview.ledger).toEqual([]);
+  it('lets only an operator ask for the strong grip', () => {
     const player = createClawPreview();
     expect(() => player.play({ requestId: 'player-preview-forged-force', version: 0, x: .05, forceStrong: true })).toThrow('운영자');
   });

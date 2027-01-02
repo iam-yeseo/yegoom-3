@@ -1,5 +1,5 @@
 import { subwaySlot } from './balance';
-import type { SoloHours } from './operation-settings';
+import type { SoloHours } from './balance';
 import { soloHourList } from './solo-hours';
 
 // Deterministic train braking shared by the browser and the Worker

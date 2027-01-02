@@ -187,7 +187,7 @@ describe('벼락퀴즈대회 in D1', () => {
   it('calls everyone while it is open, then tells only those who tried', async () => {
     await rounds();
     await tick(OPEN); await tick(OPEN);
-    const [toast] = (await readNotificationSummary(db, 'siwon', new Date(OPEN + SECOND))).recent;
+    const [toast] = (await readNotificationSummary(db, 'siwon', new Date(OPEN + SECOND))).notifications.recent;
     expect(toast!.payload).toEqual({ kind: 'quiz', event: 'open', roundId: FIRST, total: 720, carry: 0, score: 12, closesAt: new Date(CLOSE).toISOString() });
     expect(isToastWorthy(toast!, 'siwon', OPEN + SECOND)).toBe(true);
     await solve('yeseo', 2); await solve('min', 1); await start('admin').catch(() => undefined);

@@ -2,21 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bingoWordsProblem, randomBingoBoard } from '../shared/bingo';
 import { BINGO_CHOICES } from '../shared/bingo-plus';
 import type { CatchmindPlayer } from '../shared/types';
+import { setLiveRows } from '../shared/live';
 import { createBingoPreview } from '../src/bingo-preview';
+
+const configure = (words: number, items: number) => setLiveRows([{ key: 'bingo.words', at: 0, value: words }, { key: 'bingo.items', at: 0, value: items }]);
 
 const viewer: CatchmindPlayer = { id: 'yeseo', username: 'yeseo', displayName: '예서', photoVersion: null, character: 'bunny' };
 const create = { requestId: 'make-preview-game', topic: '분식집', lines: 3 };
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-15T03:00:00Z')); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); setLiveRows([]); });
 
 describe('bingo preview settings', () => {
   it('updates the next pool without changing a filling board, even across a change of leader', async () => {
     const engine = createBingoPreview(viewer);
-    engine.configure({ wordCount: 100, itemCount: 8 });
+    configure(100, 8);
     const { bingo, version } = await engine.mutate('create', create);
     expect(bingoWordsProblem(bingo.game!.words, 100)).toBeNull();
-    engine.configure({ wordCount: 25, itemCount: 0 });
+    configure(25, 0);
     expect(engine.read(version)).toMatchObject({ unchanged: true });
     await engine.mutate('cancel', { gameId: bingo.game!.id });
     vi.advanceTimersByTime(3000);
@@ -34,10 +37,10 @@ describe('bingo preview settings', () => {
 
   it('checks the original item count on submission and keeps the full hand when the setting changes', async () => {
     const engine = createBingoPreview(viewer);
-    engine.configure({ wordCount: 25, itemCount: 8 });
+    configure(25, 8);
     const { bingo } = await engine.mutate('create', create);
     const input = { gameId: bingo.game!.id, shuffleId: crypto.randomUUID() };
-    engine.configure({ wordCount: 50, itemCount: 1 });
+    configure(50, 1);
     await expect(engine.mutate('board', { ...input, items: ['box'] })).rejects.toMatchObject({ status: 400 });
     const started = await engine.mutate('board', { ...input, items: BINGO_CHOICES });
     expect(started.bingo.game!.plus?.mine?.hand).toEqual(BINGO_CHOICES);
@@ -47,7 +50,7 @@ describe('bingo preview settings', () => {
 
   it('accepts only the submitted shuffle, rejects manual boards and locks the board after starting', async () => {
     const engine = createBingoPreview(viewer);
-    engine.configure({ wordCount: 100, itemCount: 2 });
+    configure(100, 2);
     const { bingo } = await engine.mutate('create', create);
     const gameId = bingo.game!.id, words = bingo.game!.words, shuffleId = crypto.randomUUID();
     const input = { gameId, items: BINGO_CHOICES.slice(0, 2) };

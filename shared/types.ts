@@ -3,12 +3,30 @@ import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
 import type { OlympicsSummary } from './olympics/types';
 import type { QuizSummary } from './quiz';
+import type { Post } from './posts';
 import type { SnackSummary } from './snack';
 import type { ArtKey } from './characters';
 import type { RoomRecord, SavedRoom } from './myroom';
 import type { KUJI_RULES, RoomLevel, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
-import type { PredictionRules } from './admin';
+
+/** One round's rules. `enabled` is false on a day the game was switched off before anybody joined. */
+export interface PredictionRules {
+  enabled: boolean;
+  scoreTable: readonly { maxDifference: number; points: number }[];
+  participationGold: number;
+  /** What the nearest four get on top, first to fourth. */
+  placeScore: readonly number[];
+  placeGold: readonly number[];
+  /** With fewer predictions than this nobody gets a place. */
+  minPlayers: number;
+  /** Equal predictions all take the place's reward, or share those of the places they cover. */
+  tie: 'all' | 'split';
+  /** Places go only to predictions off by at most this (seconds, or points of luck). 0: no limit. */
+  placeWithin: number;
+  deadline: string;
+  revealTime: string | null;
+}
 import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 
@@ -34,6 +52,10 @@ export interface User {
   character: ArtKey | null;
   /** The nickname tag the user is wearing, shown before the nickname everywhere. */
   tag: NicknameTagView | null;
+  /** The operator lets this person read the room but not write in it. */
+  chatOff?: true;
+  /** Signed in with a temporary password: nothing else opens before they choose their own. */
+  mustChangePassword?: true;
 }
 export interface Player {
   id: string;
@@ -43,6 +65,8 @@ export interface Player {
   weeklyScore: number;
   character: ArtKey;
   tag: NicknameTagView | null;
+  /** Left out of the standings by the operator. */
+  rankHidden?: true;
 }
 export interface NicknameTagView { grade: NicknameTagGrade; text: string }
 export interface GameResult {
@@ -55,8 +79,11 @@ export interface GameResult {
   difference: number;
   score: number;
   isFirst: boolean;
+  /** 1–4 and beyond by distance, or null when the round gave no places. */
+  place: number | null;
   participationGold: number;
-  firstGold: number;
+  placeScore: number;
+  placeGold: number;
   gold: number;
 }
 export interface GameHistoryRound {
@@ -89,7 +116,7 @@ export interface GameState {
   canPredict: boolean;
   canEditAnswer: boolean;
   canReveal: boolean;
-  dayOff?: { reason: 'weekend' | 'holiday' | 'leave'; nextOpenAt: string } | null;
+  dayOff?: { reason: import('./balance').RestReason | 'leave'; nextOpenAt: string } | null;
 }
 export interface LedgerEntry {
   id: string;
@@ -132,6 +159,8 @@ export interface BootstrapResponse {
   notifications: NotificationSummary;
   /** Ids of the notices (shared/notices.ts) this reader has opened. */
   noticesRead: string[];
+  /** 공지 an operator wrote, newest first. */
+  posts: Post[];
   /** 수다방's change counter (shared/chat.ts): it moves with every new message and reaction. */
   chatVersion: number;
   /** Unseen settled places for the newest finished week/month (the result dialog). */
@@ -140,6 +169,8 @@ export interface BootstrapResponse {
   stock: StockHomeSummary | null;
   /** Games the operator has switched off (shared/game-switches.ts). */
   gamesOff: SwitchId[];
+  /** What the operator has changed from the written rules (shared/live.ts), without anything secret. */
+  settings: import('./live').LiveRow[];
   serverTime: string;
   timeZone: 'Asia/Seoul';
 }
@@ -151,6 +182,8 @@ export interface AttendanceState {
   cycleDay: number;
   reward: number;
   canClaim: boolean;
+  /** Today takes no attendance. It does not break the run either. */
+  resting: boolean;
   month: string;
   monthCount: number;
   days: string[];
@@ -186,11 +219,11 @@ export interface ShopState { gold: number; inventory: Inventory; canPurchase: bo
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
-export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number }
+export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number; /** An event board's name. */ name?: string }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
-  rewards: import('./operation-settings').KujiOperation;
+  rewards: import('./kuji').KujiTemplate;
   boardId: number;
   cells: KujiCell[];
   remaining: number;
@@ -202,13 +235,13 @@ export interface KujiState {
 }
 export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[]; expectedCost: number }
 export interface KujiPurchase {
-  lastOneGold: number;
+  lastOneGold: number; lastOneScore: number;
   requestId: string; boardId: number; cells: { position: number; grade: KujiGrade }[]; cost: number;
-  reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number }; lastOne: boolean;
+  reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number; tagTickets?: number }; lastOne: boolean;
 }
 export interface KujiResponse extends ShopState { kuji: KujiState; purchase?: KujiPurchase }
 /** A batch spends only 이용권. The first lotto line is supplied, the rest are automatic. */
-export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment; quantity?: number }
+export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment; quantity?: number; /** The price on the button. A higher one is refused. */ maxGold?: number }
 export interface LottoTicket {
   id: string; requestId: string; purchaseDate: string; createdAt: string; drawDate: string; numbers: number[]; payment: ShopPayment; cost: number;
   winningNumbers: number[] | null; matches: number | null; rank: number | null; prize: number | null;
@@ -221,7 +254,7 @@ export interface LottoState {
 }
 export interface LottoResponse extends ShopState { lotto: LottoState; purchase?: LottoTicket; purchases?: LottoTicket[] }
 export type SpeettoSymbol = typeof SPEETTO_RULES.characters[number];
-export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment; quantity?: number; reveal?: boolean }
+export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment; quantity?: number; maxGold?: number; reveal?: boolean }
 export interface SpeettoTicket {
   id: string; requestId: string; cells: SpeettoSymbol[]; won: boolean; prize: number;
   payment: ShopPayment; cost: number; purchaseDate: string; createdAt: string;
@@ -254,6 +287,8 @@ export interface CatchmindRound {
   drawer: CatchmindPlayer; word: string | null;
   /** Authenticated image URL in API responses; offline previews may use a data URL. */
   image: string | null;
+  /** When the round was made: it keeps the rewards and limits of that moment. */
+  createdAt?: string;
   wrongCount: number; hint: { firstCharacter: string; length: number } | null;
   winner: CatchmindPlayer | null;
   /** False when the round was solved after its publication day closed (23:50): gold only. */
@@ -330,7 +365,7 @@ export interface FreeThrowSet {
 }
 export interface FreeThrowBoardEntry { username: string; slot: number; slotStart: number; made: number; completed: boolean }
 export interface FreeThrowState extends FreeThrowSummary {
-  hours?: import('./operation-settings').SoloHours;
+  hours?: import('./balance').SoloHours;
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
   current: FreeThrowSet | null;
@@ -437,7 +472,7 @@ export interface ToiletRoundView {
   /** The chance the next push bursts (0 once it is over). */
   chance: number;
   loser: CatchmindPlayer | null;
-  results: { player: CatchmindPlayer; points: number }[];
+  results: { player: CatchmindPlayer; points: number; gold?: number }[];
   endedAt: string | null;
 }
 export interface ToiletState {
@@ -498,7 +533,7 @@ export interface ArcadeSet {
 }
 export interface ArcadeBoardEntry { username: string; slot: number; slotStart: number; made: number; points: number; completed: boolean }
 export interface ArcadeState extends ArcadeSummary {
-  hours?: import('./operation-settings').SoloHours;
+  hours?: import('./balance').SoloHours;
   game: 'curling' | 'penalty';
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
@@ -597,7 +632,7 @@ export interface SubwayRun {
 }
 export interface SubwayBoardEntry { username: string; slot: number; slotStart: number; kind: SubwayKind; errorCm: number; gold: number }
 export interface SubwayState extends SubwaySummary {
-  hours?: import('./operation-settings').SoloHours;
+  hours?: import('./balance').SoloHours;
   departures?: { slot: number; line: number }[];
   date: string; slot: number; slotStart: number;
   /** This hour's run, or the previous hour's while it can still be recorded. */

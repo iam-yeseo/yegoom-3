@@ -43,6 +43,11 @@
 .notice-picture.characters { display: flex; align-items: flex-end; justify-content: center; gap: 18px; padding: 0 20px; background: linear-gradient(180deg, #e8dffc, #fff4e4); }
 .notice-picture.characters .character { width: 84px; height: 84px; margin-bottom: 14px; object-fit: contain; }
 .notice-picture.characters .character:nth-child(2) { width: 112px; height: 112px; }
+@media (max-width: 379px) {
+  .notice-picture.characters { gap: 10px; padding: 0 8px; }
+  .notice-picture.characters .character { width: 66px; height: 66px; }
+  .notice-picture.characters .character:nth-child(2) { width: 88px; height: 88px; }
+}
 /* A portrait sits beside its copy, while wide photos keep their banner. */
 .notice-post.top .notice-head[data-layout="portrait"] { flex-direction: row; align-items: center; padding: 16px 0 16px 18px; }
 .notice-head[data-layout="portrait"] .notice-picture { flex: none; width: 116px; height: 144px; object-fit: contain; }

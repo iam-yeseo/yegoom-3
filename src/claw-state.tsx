@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Board } from "../shared/claw-physics";
 import { CLAW_RULES } from "../shared/balance";
-import type { AdminClawConfig } from "../shared/admin";
 import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from "../shared/types";
 import { accountChanged, api, refusedByServer } from "./api";
 import type { createClawPreview } from "./claw-preview";
@@ -60,21 +59,20 @@ export function withResult(collection: ClawCollection, result: ClawResult | unde
 }
 /** Keep request identities and the pre-play board across navigation/reloads.
  * Screen entry and visibility events own reads; there is no polling here. */
-export function ClawProvider({ children, preview, adminPreview = false, previewConfig, accountKey, gold, transact, onServerRead, onPreviewChange, onAccountChanged }: {
-  children: ReactNode; preview: boolean; adminPreview?: boolean; previewConfig?: AdminClawConfig; accountKey: string; gold: number;
+export function ClawProvider({ children, preview, adminPreview = false, accountKey, gold, transact, onServerRead, onPreviewChange, onAccountChanged }: {
+  children: ReactNode; preview: boolean; adminPreview?: boolean; accountKey: string; gold: number;
   transact: <T>(action: () => Promise<T>) => Promise<T>;
   onServerRead: (summary: ClawSummary) => void;
   onAccountChanged: () => void;
   onPreviewChange: (summary: ClawSummary, gold: number, score: number, ledger: LedgerEntry[], collection: ClawCollection) => void;
 }) {
-  const config = useRef(previewConfig); config.current = previewConfig;
   const engine = useRef<ReturnType<typeof createClawPreview> | null>(null);
   const engineLoad = useRef<Promise<ReturnType<typeof createClawPreview>> | null>(null);
   const previewEngine = useCallback(async () => {
     if (!preview) return null;
     // The provider survives navigation, so its offline wallet and receipts do too.
     engineLoad.current ??= import("./claw-preview").then(module => {
-      engine.current = module.createClawPreview({ admin: adminPreview, getConfig: () => config.current });
+      engine.current = module.createClawPreview({ admin: adminPreview });
       return engine.current;
     }).catch(error => { engineLoad.current = null; throw error; });
     return engineLoad.current;

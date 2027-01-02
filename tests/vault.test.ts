@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { VAULT_RULES } from '../shared/balance';
 import { closePreview, createVaultPreview, enterPreview } from '../src/vault/preview';
 import { vaultFailureFine, firstVaultSchedule, isVaultId, vaultReportCursor, vaultClosingTime, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
 
@@ -49,7 +50,7 @@ describe('vault schedule', () => {
   });
 
   it('draws the requested hours without replacement even when the gaps fill the whole window', () => {
-    const tight = { firstHour: 4, lastHour: 16, gapHours: 3, rounds: 5, durationMinutes: 180 };
+    const tight = { ...VAULT_RULES, firstHour: 4, lastHour: 16, gapHours: 3, rounds: 5, durationMs: 3 * hour };
     const startHour = (round: VaultRound) => (Date.parse(round.opensAt) - midnight) / hour;
     for (const draw of [() => 0, (n: number) => Math.floor(n / 2), (n: number) => n - 1]) {
       const rounds = vaultSchedule(date, draw, tight);
@@ -60,8 +61,8 @@ describe('vault schedule', () => {
       expect(firstVaultSchedule(date, draw, 17, tight)).toEqual([]);
       for (const window of [
         { ...tight, firstHour: 0, lastHour: 8, rounds: 2 },
-        { ...tight, firstHour: 19, lastHour: 22, rounds: 2, durationMinutes: 30 },
-        { ...tight, firstHour: 23, lastHour: 23, rounds: 1, durationMinutes: 50 },
+        { ...tight, firstHour: 19, lastHour: 22, rounds: 2, durationMs: hour / 2 },
+        { ...tight, firstHour: 23, lastHour: 23, rounds: 1, durationMs: hour * 5 / 6 },
         { ...tight, lastHour: 21, rounds: 4 },
       ]) {
         const hours = vaultSchedule(date, draw, window).map(startHour);
@@ -76,7 +77,7 @@ describe('vault schedule', () => {
   it('keeps old report links and multi-digit round ids in chronological order', () => {
     for (const rounds of [1, 2, 8, 9, 10, 24]) {
       const ids = vaultSchedule(date, () => 0, {
-        firstHour: 0, lastHour: 23, gapHours: 1, rounds, durationMinutes: 20,
+        ...VAULT_RULES, firstHour: 0, lastHour: 23, gapHours: 1, rounds, durationMs: hour / 3,
       }).map(r => r.id);
       expect(ids).toEqual([...ids].sort());
       for (const id of ids) {
@@ -122,7 +123,7 @@ describe('vault settlement', () => {
   });
 
   it('rounds down each cash fine and never debits a non-positive wallet', () => {
-    expect([-3, 0, 9, 10, 19, 100, 12_349].map(vaultFailureFine)).toEqual([0, 0, 0, 1, 1, 10, 1_234]);
+    expect([-3, 0, 9, 10, 19, 100, 12_349].map(gold => vaultFailureFine(gold))).toEqual([0, 0, 0, 1, 1, 10, 1_234]);
   });
 
   it('settles the preview against the latest balance and preserves old failures without charges', () => {

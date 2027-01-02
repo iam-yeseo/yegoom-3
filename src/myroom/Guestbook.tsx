@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GUESTBOOK_LIMIT, guestLength, guestText, validGuestText, type GuestEntry, type GuestPage } from '../../shared/guestbook';
+import { REPORT_REASONS, type ReportReason } from '../../shared/reports';
 import { readLook } from '../../shared/room-looks';
 import { accountChanged, api, ApiFailure } from '../api';
 import { formatAgo } from '../format';
@@ -10,16 +11,16 @@ import { read, write } from './storage';
 import { Message, Waiting, Window } from './Window';
 import './guestbook.css';
 
-type Page = 'list' | 'write' | 'posted' | 'remove';
+type Page = 'list' | 'write' | 'posted' | 'remove' | 'report';
 
 /** The room already owns the history stack. Keep the notebook on that same stack. */
 export function useGuestbook() {
   const [page, show] = useState<Page | null>(null);
   const [busy, setBusy] = useState(false);
   const back = () => {
-    if (!busy) show(page === 'write' || page === 'remove' ? 'list' : null);
+    if (!busy) show(page === 'write' || page === 'remove' || page === 'report' ? 'list' : null);
   };
-  const depth = page === 'write' || page === 'remove' ? 2 : page ? 1 : 0;
+  const depth = page === 'write' || page === 'remove' || page === 'report' ? 2 : page ? 1 : 0;
   return { page, show, busy, setBusy, back, depth };
 }
 
@@ -72,7 +73,7 @@ export function Guestbook({ book, user, roomId, visiting, displayName, onVisit, 
     setDraft(text);
     setError('');
   }
-  const [selected, select] = useState<GuestEntry | null>(null);
+  const [selected, select] = useState<GuestEntry | null>(null), [reason, setReason] = useState<ReportReason>('privacy'), [told, setTold] = useState<number[]>([]);
   const sent = useRef<{ text: string; requestId: string } | null>(null);
   const active = useRef(false), sending = useRef(false);
   const own = visiting === undefined;
@@ -126,6 +127,14 @@ export function Guestbook({ book, user, roomId, visiting, displayName, onVisit, 
       await api.removeNote(user, roomId, entry.id);
       if (!active.current) return;
       setList({ ...list, entries: list.entries.filter(item => item.id !== entry.id) });
+      show('list');
+    });
+  }
+  function tell(entry: GuestEntry) {
+    void perform(async () => {
+      await api.reportNote(user, roomId, entry.id, reason);
+      if (!active.current) return;
+      setTold(ids => [...ids, entry.id]);
       show('list');
     });
   }
@@ -186,6 +195,17 @@ export function Guestbook({ book, user, roomId, visiting, displayName, onVisit, 
     </div></>}>
     <div className="mr-scroll"><Note note={selected}/></div>
   </Window>;
+  if (page === 'report' && selected) return <Window title="어떤 점이 걱정되나요?" kind="mr-book" close={cancel} busy={busy}
+    footer={<>{trouble}<div className="mr-pair">
+      <button type="button" className="mr-button lilac" disabled={busy} onClick={cancel}>취소</button>
+      <button type="button" className="mr-button" disabled={busy} onClick={() => tell(selected)}>{busy ? '알리는 중…' : '알리기'}</button>
+    </div></>}>
+    <div className="mr-scroll"><Note note={selected}/>
+      <p className="mr-aside">운영자가 읽어 보고, 문제가 있으면 글을 가려요. 누가 알렸는지는 아무에게도 보이지 않아요.</p>
+      <div className="mr-reasons" role="radiogroup" aria-label="알리는 까닭">{(Object.keys(REPORT_REASONS) as ReportReason[]).map(key => <label key={key}>
+        <input type="radio" name="reason" checked={reason === key} disabled={busy} onChange={() => setReason(key)}/><span>{REPORT_REASONS[key]}</span></label>)}</div>
+    </div>
+  </Window>;
   return <Window title={own ? '내 방명록' : '방명록'} side={side} kind="mr-book" close={back} busy={busy}
     footer={<>{trouble}{list ? own
       ? <button className="mr-button lilac" disabled={busy} onClick={back}>내 방으로 돌아가기</button>
@@ -196,14 +216,15 @@ export function Guestbook({ book, user, roomId, visiting, displayName, onVisit, 
       <div className="mr-scroll" key="notes">
         {!list.entries.length && <Message title="아직 남긴 글이 없어요">{own ? '친구가 남긴 인사가 여기에 보여요.' : '첫 번째로 인사를 남겨 볼까요?'}</Message>}
         {list.entries.map(entry => <Note key={entry.id} note={entry} busy={busy} visit={own ? onVisit : undefined}
-          remove={own || entry.mine ? () => { setError(''); select(entry); show('remove'); } : undefined}/>)}
+          remove={own || entry.mine ? () => { setError(''); select(entry); show('remove'); } : undefined}
+          told={told.includes(entry.id)} report={entry.mine ? undefined : () => { setError(''); setReason('privacy'); select(entry); show('report'); }}/>)}
         {list.more && <button type="button" disabled={busy} className="mr-text-button wide" onClick={older}>이전 글 더 보기</button>}
       </div>
     </>}
   </Window>;
 }
 
-function Note({ note, visit, remove, busy }: { note: GuestEntry; visit?: (id: string) => void; remove?: () => void; busy?: boolean }) {
+function Note({ note, visit, remove, report, told, busy }: { note: GuestEntry; visit?: (id: string) => void; remove?: () => void; report?: () => void; told?: boolean; busy?: boolean }) {
   return <article className="mr-note" data-mine={note.mine}>
     <div>
       <Portrait person={readLook(note.author.look)} close className="mr-face"/>
@@ -214,6 +235,7 @@ function Note({ note, visit, remove, busy }: { note: GuestEntry; visit?: (id: st
       {visit && <button disabled={busy} onClick={() => visit(note.author.roomId)}>방 구경 <Icon name="next" size={14}/></button>}
     </div>
     <p>{note.text}</p>
-    {remove && <button className="mr-book-action" disabled={busy} onClick={remove}>삭제</button>}
+    {(remove || report) && <div className="mr-note-actions">{remove && <button className="mr-book-action" disabled={busy} onClick={remove}>삭제</button>}
+      {report && <button className="mr-book-action" disabled={busy || told} onClick={report}>{told ? '알렸어요' : '알리기'}</button>}</div>}
   </article>;
 }

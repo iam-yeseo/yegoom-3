@@ -1,4 +1,4 @@
-import { STOCK_RULES, stockInfo, tradeFee, type Ticker } from "../shared/stocks";
+import { STOCK_RULES, stockInfo, tradeFee, tradingStopped, type Ticker } from "../shared/stocks";
 import { kstDateOf, kstTimestamp, marketStatus, tradesOn } from "../shared/market-calendar";
 import { advanceMarket, initialRows, marketVersion, nextTickAt, pendingTicks, pricedUntil, type DailyRecord, type NewsRecord, type StockRow, type TickRecord } from "../shared/stock-market";
 import type { MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockNewsPage, StockQuote, StockTradeInput, StockTradeResponse, StockTradeView, StockUnchanged } from "../shared/stock-types";
@@ -58,7 +58,7 @@ function clock(now: number): MarketClock {
 function quote(market: PreviewMarket, row: StockRow, date: string): StockQuote {
   const held = market.holdings.get(row.ticker);
   return { ticker: row.ticker, price: row.price, prevClose: row.prevClose, dayOpen: row.dayOpen, dayHigh: row.dayHigh, dayLow: row.dayLow,
-    status: row.status, halted: !tradesOn(row.ticker, date), warningSince: row.warningSince, delistedOn: row.delistedOn,
+    status: row.status, halted: !tradesOn(row.ticker, date) || tradingStopped(row.ticker) !== null, warningSince: row.warningSince, delistedOn: row.delistedOn,
     relistOn: row.relistOn, version: row.version, held: held?.quantity ?? 0, costBasis: held?.costBasis ?? 0 };
 }
 const newsItem = (record: NewsRecord): StockNewsItem => ({ id: record.id, ticker: record.ticker, kind: record.kind, headline: record.headline,
@@ -89,7 +89,7 @@ export function createPreviewStockClient(wallet: { gold(): number; canTrade(): b
         daily: market.daily.filter(candle => candle.ticker === ticker).slice(-22).map(({ date, open, high, low, close }) => ({ date, open, high, low, close })),
         news: newestNews(market).filter(item => item.ticker === ticker).slice(0, 10).map(newsItem),
         trades: market.trades.filter(trade => trade.ticker === ticker).slice(0, 10),
-        gold: wallet.gold(), canTrade: wallet.canTrade(), tradeBlock: null, serverTime: new Date(now).toISOString() };
+        gold: wallet.gold(), canTrade: wallet.canTrade(), tradeBlock: tradingStopped(ticker as Ticker), serverTime: new Date(now).toISOString() };
     },
     async news(before) {
       const now = Date.now();

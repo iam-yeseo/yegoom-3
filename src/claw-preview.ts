@@ -1,5 +1,4 @@
 import { CLAW_RULES } from '../shared/balance';
-import type { AdminClawConfig } from '../shared/admin';
 import { newBoard } from '../shared/claw-board';
 import { CLAW, MACHINE, simulateAttempt, type Board } from '../shared/claw-physics';
 import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from '../shared/types';
@@ -15,7 +14,7 @@ export { previewClawSummary };
 /** One offline visit owns its machine, wallet and receipts. Nothing is persisted
  * or uploaded. Player preview grip is sampled independently of server settings;
  * an explicitly selected admin preview uses only that visit's editable config. */
-export function createClawPreview(options: { admin?: boolean; getConfig?: () => AdminClawConfig | undefined } = {}) {
+export function createClawPreview(options: { admin?: boolean } = {}) {
   const admin = Boolean(options.admin);
   let powerCounter = 0;
   let coins = admin ? 0 : previewClawSummary().coins;
@@ -91,13 +90,9 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     if (!admin && coins < 1) throw new Error('남은 횟수가 없어요. 횟수를 먼저 사 주세요.');
     if (nextPlayAt > now) throw new Error('집게가 아직 움직이고 있어요. 잠시 기다려 주세요.');
     board ??= newBoard(generation, randomSeed());
-    // Player demos never read the private server payout cadence or config.
-    const config = admin ? options.getConfig?.() : undefined;
-    const strong = admin && input.forceStrong === true || (config ? powerCounter + 1 >= config.payoutEvery : randomUnit() < .5);
-    const jitter = (power: number) => Number((power * (.9 + randomUnit() * .2)).toFixed(3));
-    const grip = strong ? { pickup: 1, carry: 1, strong } : config
-      ? { pickup: jitter(config.weakPickup), carry: jitter(config.weakCarry), strong }
-      : { pickup: randomUnit(), carry: randomUnit(), strong };
+    // The real cadence and grip stay on the server; a preview only flips a coin.
+    const strong = admin && input.forceStrong === true || randomUnit() < .5;
+    const grip = strong ? { pickup: 1, carry: 1, strong } : { pickup: randomUnit(), carry: randomUnit(), strong };
     const simulation = simulateAttempt(board, { x: input.x, stop, pickup: grip.pickup, carry: grip.carry });
     const count = simulation.prizes.length;
     const cleared = count > 0 && simulation.board.length === 0;

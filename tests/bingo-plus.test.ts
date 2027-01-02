@@ -47,7 +47,7 @@ describe('Bingo Plus turns and rewards', () => {
     const called = words(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20);
     const result = accepted(play(table(['swap']), { item: 'swap', cells: [14, 20] }, called, 3));
     expect(result.changedBoard?.cells[14]).toBe('20');
-    expect(result.settlement?.ranked).toEqual([{ userId: 'a', rank: 1, points: 5 }]);
+    expect(result.settlement?.ranked).toEqual([{ userId: 'a', rank: 1, points: 5, gold: 0 }]);
     expect(result.settlement?.next?.userId).toBe('b');
     expect(cells[14]).toBe('14');
   });

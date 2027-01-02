@@ -1,12 +1,13 @@
-import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
-import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
+import { requireAdminGrant, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
+import { STOCK_RULES, feeBp, isTicker, stockInfo, tradeFee, tradingStopped, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, pricedUntil, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
-import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime, usualTimeSeconds } from '../shared/stock-games';
-import { AI_RULES, GAME_RULES, predictionDayOff } from '../shared/balance';
+import { STOCK_GAME_RULES, gameArticle, gameEffectBp, gamesForTicker, isAuthorOf, linkOn, usualScore, usualTime, usualTimeSeconds } from '../shared/stock-games';
+import { AI_RULES, GAME_RULES, PREDICTION_IDS, restReason } from '../shared/balance';
 import type { GameId } from '../shared/types';
 import { settleDueSnacks } from './snack';
-import { readGameRules } from './game-settings';
+import { rulesForRound } from './game-settings';
 import { notify } from './notifications';
 import { hashToken } from './crypto';
 import { syncMarketAchievements } from './achievements';
@@ -72,7 +73,7 @@ const eventOf = (row: EventRow): PendingEvent => {
 const publishedHistory = (db: D1Database, game: GameId, date: string, now: number) =>
   db.prepare(`SELECT answer FROM game_rounds WHERE game_id = ? AND round_date < ? AND answer IS NOT NULL AND leave_at IS NULL
     AND (revealed_at IS NOT NULL OR reveal_at <= ?) ORDER BY round_date DESC LIMIT ?`)
-    .bind(game, date, now, STOCK_GAME_RULES.baselineRounds);
+    .bind(game, date, now, linkOn(game, date).rounds);
 
 /** Seconds from midnight, based on the same prior rounds used by the market. */
 export async function commuteBaseline(db: D1Database, date: string, now: number): Promise<number> {
@@ -87,18 +88,18 @@ export async function commuteBaseline(db: D1Database, date: string, now: number)
 async function createGameEvents(db: D1Database, rounds: readonly PublishedRound[], now: number): Promise<void> {
   const inserts: D1PreparedStatement[] = [];
   for (const round of rounds) {
-    const author = GAME_RULES[round.game_id].author;
+    const link = linkOn(round.game_id, round.round_date), author = GAME_RULES[round.game_id].author;
     const [history, person] = await db.batch([
       publishedHistory(db, round.game_id, round.round_date, now),
       db.prepare('SELECT display_name FROM users WHERE username = ? COLLATE NOCASE').bind(author),
     ]);
     const answers = (history!.results as { answer: string }[]).map(row => row.answer);
     const usual = round.game_id === 'luck' ? usualScore(answers) : usualTime(answers, round.game_id);
-    const effectBp = gameEffectBp(round.game_id, round.answer, usual);
+    const effectBp = gameEffectBp(round.game_id, round.answer, usual, link);
     const name = (person!.results[0] as { display_name: string } | undefined)?.display_name ?? author;
-    const article = gameArticle(round.game_id, round.answer, name, usual, effectBp, Math.floor(Date.parse(round.round_date) / 86_400_000));
+    const article = gameArticle(round.game_id, round.answer, name, usual, effectBp, Math.floor(Date.parse(round.round_date) / 86_400_000), link);
     inserts.push(db.prepare(`INSERT OR IGNORE INTO stock_events (id, ticker, kind, effect_bp, apply_at, context_json, created_at)
-      VALUES (?, ?, 'game', ?, ?, ?, ?)`).bind(`game:${round.game_id}:${round.round_date}`, GAME_STOCK[round.game_id], effectBp, round.published_at,
+      VALUES (?, ?, 'game', ?, ?, ?, ?)`).bind(`game:${round.game_id}:${round.round_date}`, link.ticker, effectBp, round.published_at,
       JSON.stringify({ game: round.game_id, date: round.round_date, answer: round.answer, usual, ...article }), new Date(now).toISOString()));
   }
   await db.batch(inserts);
@@ -129,8 +130,10 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
   if (!rows.length) throw new StockError(503, 'STOCK_UNAVAILABLE', '주식 시장을 준비하고 있어요. 잠시 뒤 다시 와 주세요.');
   let eventRows = eventResult!.results as EventRow[];
   const snackDue = state[0]!.snack_due;
-  if (roundResult!.results.length || snackDue) {
-    if (roundResult!.results.length) await createGameEvents(db, roundResult!.results as PublishedRound[], now);
+  // A game that was not linked on the day of the round never moves a share, also when it is linked again later.
+  const linked = (roundResult!.results as PublishedRound[]).filter(round => linkOn(round.game_id, round.round_date).on);
+  if (linked.length || snackDue) {
+    if (linked.length) await createGameEvents(db, linked, now);
     if (snackDue) await settleDueSnacks(db, new Date(now));
     eventRows = (await pendingEvents.all<EventRow>()).results;
   }
@@ -199,19 +202,23 @@ export const AUTHOR_LOCK_MESSAGE = '오늘은 출제자라서 거래할 수 없�
 /** §7-3: a game's author cannot trade its stock from 00:00 of a game day until
  * that day's result has moved the price (often the next trading day's open). */
 async function authorLocked(db: D1Database, user: StockUser, ticker: Ticker, now: number): Promise<boolean> {
-  const game = gameForTicker(ticker);
-  if (!game || user.role !== 'player' || !isAuthorOf(user.username, game)) return false;
   const today = kstDateOf(now);
+  if (user.role !== 'player') return false;
+  // An event that waits from an earlier day keeps its lock, also when the game is linked to another share since.
+  for (const game of PREDICTION_IDS) if (isAuthorOf(user.username, game) && await lockedFor(db, game, ticker, today, gamesForTicker(ticker, today).includes(game))) return true;
+  return false;
+}
+async function lockedFor(db: D1Database, game: GameId, ticker: Ticker, today: string, linked: boolean): Promise<boolean> {
   const row = (await db.prepare(`SELECT
-      EXISTS (SELECT 1 FROM stock_events WHERE ticker = ? AND kind = 'game' AND applied_at IS NULL) AS pending,
+      EXISTS (SELECT 1 FROM stock_events WHERE ticker = ? AND kind = 'game' AND applied_at IS NULL AND id LIKE ?) AS pending,
       EXISTS (SELECT 1 FROM stock_events WHERE id = ? AND applied_at IS NOT NULL) AS applied,
-      r.settings_json AS snapshot, r.leave_at
+      r.leave_at
     FROM (SELECT 1) LEFT JOIN game_rounds r ON r.game_id = ? AND r.round_date = ?`)
-    .bind(ticker, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; snapshot: string | null; leave_at: number | null }>())!;
+    .bind(ticker, `game:${game}:%`, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; leave_at: number | null }>())!;
   // Today's break never lifts a previous day's lock before its opening price is set.
   if (row.pending) return true;
-  if (row.applied || row.leave_at != null || predictionDayOff(today)) return false;
-  return (await readGameRules(db, game, today, row.snapshot)).enabled;
+  if (!linked || row.applied || row.leave_at != null || restReason(game, today)) return false;
+  return (await rulesForRound(db, game, today)).enabled;
 }
 
 function clock(now: number, holidays: ReadonlyMap<string, string>): MarketClock {
@@ -222,7 +229,7 @@ function clock(now: number, holidays: ReadonlyMap<string, string>): MarketClock 
 }
 function quote(row: StockRow, date: string, holding?: HoldingRow): StockQuote {
   return { ticker: row.ticker, price: row.price, prevClose: row.prevClose, dayOpen: row.dayOpen, dayHigh: row.dayHigh, dayLow: row.dayLow,
-    status: row.status, halted: !tradesOn(row.ticker, date), warningSince: row.warningSince, delistedOn: row.delistedOn,
+    status: row.status, halted: !tradesOn(row.ticker, date) || tradingStopped(row.ticker) !== null, warningSince: row.warningSince, delistedOn: row.delistedOn,
     relistOn: row.relistOn, version: row.version, held: holding?.quantity ?? 0, costBasis: holding?.cost_basis ?? 0 };
 }
 const VISIBLE_NEWS = 'publish_at <= ? AND hidden = 0 AND (audience_user_id IS NULL OR audience_user_id = ?)';
@@ -299,7 +306,7 @@ export async function readStockDetail(db: D1Database, secret: string, user: Stoc
     ticks: ticks!.results as { at: number; price: number }[], daily: (daily!.results as Candle[]).reverse(),
     news: (news!.results as NewsRow[]).map(newsView), trades: (trades!.results as TradeRow[]).map(tradeView),
     gold: (gold!.results[0] as { gold: number } | undefined)?.gold ?? 0, canTrade: user.role === 'player',
-    tradeBlock: await authorLocked(db, user, ticker, now) ? AUTHOR_LOCK_MESSAGE : null,
+    tradeBlock: tradingStopped(ticker) ?? (await authorLocked(db, user, ticker, now) ? AUTHOR_LOCK_MESSAGE : null),
     serverTime: new Date(now).toISOString(),
   };
 }
@@ -381,6 +388,8 @@ export async function tradeStock(db: D1Database, secret: string, user: StockUser
 async function placeOrder(db: D1Database, user: StockUser, order: ReturnType<typeof tradeInput>, row: StockRow,
   holidays: Map<string, string>, date: string, now: number): Promise<StockTradeResponse> {
   const status = marketStatus(now, holidays);
+  const stopped = tradingStopped(order.ticker);
+  if (stopped) throw new StockError(409, 'TRADING_STOPPED', `${stopped}. 주가는 계속 움직여요.`);
   if (!status.open) throw new StockError(409, 'MARKET_CLOSED', status.holiday ? `오늘은 ${status.holiday} 휴장이에요.` : '지금은 장이 닫혀 있어요.');
   if (!tradesOn(order.ticker, date)) throw new StockError(409, 'TRADING_HALTED', '겨울 근무 중이라 오늘은 거래할 수 없어요.');
   if (row.status === 'delisted') throw new StockError(409, 'DELISTED', '상장폐지된 종목은 거래할 수 없어요.');
@@ -400,7 +409,8 @@ async function placeOrder(db: D1Database, user: StockUser, order: ReturnType<typ
   // D1 binds JavaScript numbers as REAL, so every bound count is cast to keep
   // the integer division (fee rounding, proportional cost basis) exact.
   const amount = { sql: 's.price * CAST(? AS INTEGER)', args: [q] };
-  const fee = { sql: `MAX(1, (${amount.sql} + 99) / 100)`, args: [q] };
+  // The same rounding as tradeFee in shared/stocks.ts.
+  const fee = feeBp() ? { sql: `MAX(1, (${amount.sql} * ${feeBp()} + 9999) / 10000)`, args: [q] } : { sql: '0 * CAST(? AS INTEGER)', args: [q] };
   const cost = { sql: `${amount.sql} + ${fee.sql}`, args: [q, q] };
   const total = buy ? cost : { sql: `MAX(0, ${amount.sql} - ${fee.sql})`, args: [q, q] };
   const basis = buy ? cost : { sql: 'h.cost_basis * CAST(? AS INTEGER) / h.quantity', args: [q] };
@@ -470,7 +480,7 @@ async function rejectTrade(db: D1Database, user: StockUser, order: ReturnType<ty
   if (held + order.quantity > STOCK_RULES.maxHolding) throw new StockError(409, 'HOLDING_LIMIT', `한 종목은 ${STOCK_RULES.maxHolding}주까지 가질 수 있어요. 지금 ${held}주 보유 중이에요.`);
   const balance = (gold!.results[0] as { gold: number } | undefined)?.gold ?? 0;
   const amount = current.price * order.quantity;
-  if (balance < amount + Math.max(1, Math.ceil(amount * STOCK_RULES.fee))) throw new StockError(409, 'NOT_ENOUGH_GOLD', '골드가 부족해요.');
+  if (balance < amount + tradeFee(amount)) throw new StockError(409, 'NOT_ENOUGH_GOLD', '골드가 부족해요.');
   throw new StockError(409, 'MARKET_CHANGED', '장 상태가 바뀌었어요. 새로고침하고 다시 시도해 주세요.');
 }
 
@@ -508,19 +518,27 @@ export async function addMarketHoliday(db: D1Database, admin: AdminGrant, input:
   if (isWeekend(date)) throw new StockError(409, 'ALREADY_CLOSED', '주말은 원래 휴장이에요.');
   if (!isTradingDay(date)) throw new StockError(409, 'ALREADY_CLOSED', '이미 공휴일로 쉬는 날이에요.');
   // The SQL clock re-checks that the day's market has not opened yet.
-  const result = await db.prepare(`INSERT OR IGNORE INTO market_holidays (date, reason, created_by, created_at)
-    SELECT ?, ?, ?, ? WHERE unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
-    .bind(date, reason, admin.id, new Date(now).toISOString(), kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), opens = kstTimestamp(date, STOCK_RULES.openTime);
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'market-holiday', after: { date, reason }, now },
+      "unixepoch('now') * 1000 < ? AND NOT EXISTS (SELECT 1 FROM market_holidays WHERE date = ?)", [opens, date]),
+    db.prepare(`INSERT OR IGNORE INTO market_holidays (date, reason, created_by, created_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`).bind(date, reason, admin.id, new Date(now).toISOString(), change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(409, 'HOLIDAY_EXISTS', '이미 휴장일이거나 장이 열린 날이에요.');
   }
 }
 export async function removeMarketHoliday(db: D1Database, admin: AdminGrant, date: string, now: number): Promise<void> {
   editableDate(date, now);
-  const result = await db.prepare(`DELETE FROM market_holidays WHERE date = ? AND unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
-    .bind(date, kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), old = await db.prepare('SELECT reason FROM market_holidays WHERE date = ?').bind(date).first<{ reason: string }>();
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'market-holiday', before: { date, reason: old?.reason }, after: {}, now },
+      "unixepoch('now') * 1000 < ? AND EXISTS (SELECT 1 FROM market_holidays WHERE date = ?)", [kstTimestamp(date, STOCK_RULES.openTime), date]),
+    db.prepare('DELETE FROM market_holidays WHERE date = ? AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)').bind(date, change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(404, 'HOLIDAY_NOT_FOUND', '지울 수 있는 휴장일이 없어요.');
   }
@@ -568,9 +586,15 @@ export async function readAdminStockNews(db: D1Database, now: number): Promise<A
     publishAt: new Date(row.publish_at).toISOString(), source: row.source, hidden: row.hidden === 1 }));
 }
 export async function setStockNewsHidden(db: D1Database, admin: AdminGrant, id: string, hidden: boolean, now: number): Promise<void> {
-  const result = await db.prepare(`UPDATE stock_news SET hidden = ? WHERE id = ? AND publish_at <= ? AND audience_user_id IS NULL AND ${ADMIN_GRANT_SQL}`)
-    .bind(hidden ? 1 : 0, id, now, ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), shown = 'publish_at <= ? AND audience_user_id IS NULL';
+  const news = await db.prepare(`SELECT headline, hidden FROM stock_news WHERE id = ? AND ${shown}`).bind(id, now).first<{ headline: string; hidden: number }>();
+  if (news && !!news.hidden === hidden) return requireAdminGrant(db, admin);
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'stock-news', before: { hidden: !hidden }, after: { name: news?.headline, hidden }, now },
+      `EXISTS (SELECT 1 FROM stock_news WHERE id = ? AND ${shown})`, [id, now]),
+    db.prepare('UPDATE stock_news SET hidden = ? WHERE id = ? AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)').bind(hidden ? 1 : 0, id, change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(404, 'NEWS_NOT_FOUND', '공개된 뉴스만 숨길 수 있어요.');
   }

@@ -6,7 +6,7 @@ import {
 import type { RankingBucket, RankingHistoryEntry, RankingResponse, RankingStanding } from './types';
 
 export interface RankingScoreRow { id: string; userId: string; amount: number; reason: string; reference: string; createdAt: string; catchmindRoundDate: string | null }
-export interface RankingPlayerRow { id: string; username: string; displayName: string; character: ArtKey | null; photoVersion: number | null; active: boolean; role: string }
+export interface RankingPlayerRow { id: string; username: string; displayName: string; character: ArtKey | null; photoVersion: number | null; active: boolean; role: string; hidden?: boolean }
 export interface RankingCursor { createdAt: string; id: string }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -21,14 +21,16 @@ function descending(a: string, b: string) { return a === b ? 0 : a < b ? 1 : -1;
 export function summarizeRanking(period: RankingPeriod, today: string, viewerId: string, rows: RankingScoreRow[],
   players: RankingPlayerRow[], cursor: RankingCursor | null, serverTime: string): RankingResponse {
   const range = rankingRange(period, today);
-  const inRange = rows
+  // Somebody kept out of the standings still sees their own scores.
+  const hidden = new Set(players.filter(player => player.hidden && player.id !== viewerId).map(player => player.id));
+  const inRange = rows.filter(row => !hidden.has(row.userId))
     .map(row => ({ ...row, gameDate: scoreGameDate(row.reference, row.createdAt, row.catchmindRoundDate) }))
     .filter(row => row.gameDate >= range.start && row.gameDate <= range.end);
 
   const totals = new Map<string, number>();
   for (const row of inRange) totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.amount);
   const standings: RankingStanding[] = players
-    .filter(player => player.active && player.role === 'player')
+    .filter(player => player.active && player.role === 'player' && !player.hidden)
     .map(player => ({ userId: player.id, username: player.username, displayName: player.displayName,
       photoVersion: player.photoVersion, character: player.character ?? defaultCharacter(player.username), score: totals.get(player.id) ?? 0 }))
     .sort((left, right) => right.score - left.score || left.username.localeCompare(right.username));

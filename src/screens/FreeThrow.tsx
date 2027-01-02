@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FREETHROW_RULES, freeThrowSlot } from "../../shared/balance";
-import { defaultOperation } from "../../shared/operation-settings";
-import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
+import { rulesAt } from "../../shared/live";
+import { FREETHROW_RULES, freeThrowSlot, rewardText } from "../../shared/balance";
+import { soloClockLabel, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
@@ -16,8 +16,9 @@ import { useGameMusic, type GameSound } from "../audio/game-music";
 import { createFreeThrowSound, FREE_THROW_MUSIC, FREE_THROW_SOUND, type FreeThrowSound } from "../freethrow/sound";
 import { SoundIcon } from "../components/SoundIcon";
 import "../freethrow/freethrow.css";
+import { GuideList } from "../components/Guide";
 
-const { durationMs, goalScore, goalGold, graceMs } = FREETHROW_RULES;
+const { durationMs } = FREETHROW_RULES;
 const SECONDS = durationMs / 1000;
 const HOOP_STAGES = ["골대 고정", "천천히 이동", "넓게 이동", "빠르게 이동", "속도 변화"] as const;
 
@@ -164,7 +165,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     } finally { setStarting(false); }
   }
   function finished(setId: string, shots: FreeThrowShotInput[], made: number) {
-    setResult({ setId, made, points: made * goalScore, gold: made * goalGold, status: "saving", message: "" });
+    setResult({ setId, made, points: made * FREETHROW_RULES.goalScore, gold: made * FREETHROW_RULES.goalGold, status: "saving", message: "" });
     void send({ setId, shots: shots.map(shot => ({ power: shot.power, aim: shot.aim, t: shot.t })) });
   }
   function quit() { setPlaying(null); void load(); }
@@ -175,11 +176,11 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
   const slot = official ? clock((retrying || phase === "sending") && set ? set.slotStart : official.slotStart) : "";
   const next = official ? clock(official.nextSlotAt) : null;
   return <SetLobby title="자유투 익스트림" tone="peach" gold={user.gold} onBack={onBack} art="/freethrow/tile.webp" phase={phase} slot={slot} next={next}
-    about={"골대가 움직이면\n공이 닿을 곳을 노려요"} facts={[["시간", `${SECONDS}초`], ["1골마다", `${goalScore}점 · ${goalGold}G`], ["다음", next ?? "—"]]}
+    about={"골대가 움직이면\n공이 닿을 곳을 노려요"} facts={[["시간", `${SECONDS}초`], ["1골마다", rewardText(FREETHROW_RULES.goalScore, FREETHROW_RULES.goalGold, "박수", " · ")], ["다음", next ?? "—"]]}
     startNote={`시작하면 ${slot} 기회를 써요. 끝까지 던져야 기록돼요.`} startLabel="세트 시작하기" recoverLabel="시작한 게임 열기"
     done={set?.completed ? {
       title: `${set.made}골 성공!`,
-      text: `${set.made ? `${set.points ? `+${set.points}점 · ` : ""}+${set.gold}G 받았어요${set.points < set.made * goalScore ? "\n(밤 11시 50분 이후 기록은 점수에 들어가지 않아요)" : ""}` : "이번엔 골이 없었어요."}\n${set.shots.length}구를 던졌어요`,
+      text: `${set.made ? `${set.points ? `+${set.points}점 · ` : ""}+${set.gold}G 받았어요${!set.points && rulesAt(FREETHROW_RULES, set.slotStart).goalScore ? "\n(밤 11시 50분 이후 기록은 점수에 들어가지 않아요)" : ""}` : "이번엔 골이 없었어요."}\n${set.shots.length}구를 던졌어요`,
       marks: set.shots.length > 0 && <SetMarks results={set.shots.map(shot => shot.made)} label={`${set.shots.length}구 중 ${set.made}골`} />,
     } : undefined}
     starting={starting} onStart={() => void startSet()} onReload={() => void load()}
@@ -187,16 +188,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
     error={loadError} syncError={syncError} me={user.username} unit="골" hideBar={!!playing} sound={sound}
     records={official ? official.today.map(entry => ({ username: entry.username, when: clock(entry.slotStart), value: entry.made })) : loadError ? undefined : null}
-    guide={<><ol className="rule-list">
-      <li>공을 누르고 아래로 살짝 당겨 준비해요. 위로 쓸어 올리다가 손을 떼면 슛!</li>
-      <li>손을 떼기 직전에 빠를수록 세게 날아가요. 짧으면 더 빠르게, 길면 더 천천히.</li>
-      <li>곧게 올리면 가운데로, 비스듬히 올리면 기울인 쪽으로 날아가요. 표시되는 세기와 방향을 보고 조절해 보세요.</li>
-      <li>공을 잡고 5초가 지나면 골대가 좌우로 움직여요. 12초부터 더 넓게, 20초부터 더 빠르게 움직이다가 마지막 5초에는 속도가 바뀌어요.</li>
-      <li>공이 날아가는 동안에도 골대는 움직여요. 이번 세트와 같은 움직임을 연습 모드에서 익혀 보세요.</li>
-      <li>던진 공이 날아가는 동안 다음 공이 바로 손에 들어와요. 기다리지 말고 계속 던지세요!</li>
-      <li>PC에서는 마우스로 공을 끌어서 똑같이 던져요.</li>
-    </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {soloHoursText(official?.hours ?? defaultOperation("freethrow"))}에 새 세트가 열려요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></>}>
+    best="freethrow" guide={<GuideList id="freethrow" given={{ hours: official?.hours }} />}>
     {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} playing={playing} sound={sound}
       onFinish={(shots, made) => { if (playing.mode === "official") finished(playing.set.id, shots, made); }} onQuit={quit} />}
     {result && <ResultDialog title={`${result.made}골 성공!`} art="/freethrow/tile.webp"

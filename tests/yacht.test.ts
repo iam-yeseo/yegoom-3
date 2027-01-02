@@ -70,7 +70,7 @@ describe('야추다이스 싱글', () => {
     }
     expect(game).toMatchObject({ status: 'ended', turnId: null, controllerId: null });
     expect(Object.keys(game.seats[0]!.card)).toHaveLength(12);
-    expect(yachtResults(game)).toEqual([{ userId: '0', total: 130, points: 0, rank: 1 }]);
+    expect(yachtResults(game)).toEqual([{ userId: '0', total: 130, points: 0, gold: 0, rank: 1 }]);
   });
 });
 
@@ -175,9 +175,9 @@ describe('야추다이스 turn changes', () => {
     expect(game).toMatchObject({ status: 'ended', turnId: null, controllerId: null, round: 12 });
     expect(() => move(game, '1', roll)).toThrow(YachtRuleError);
     expect(yachtResults(game)).toEqual([
-      { userId: '1', total: 170, rank: 1, points: 5 },
-      { userId: '0', total: 170, rank: 1, points: 5 },
-      { userId: '2', total: 70, rank: 3, points: 1 },
+      { userId: '1', total: 170, rank: 1, points: 5, gold: 0 },
+      { userId: '0', total: 170, rank: 1, points: 5, gold: 0 },
+      { userId: '2', total: 70, rank: 3, points: 1, gold: 0 },
     ]);
     expect(yachtSummary(game, '2').points).toBe(1);
     expect(yachtSummary(game, 'visitor').points).toBe(0);

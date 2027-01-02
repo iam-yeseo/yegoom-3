@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import type { DayBestGame } from "../../shared/balance";
 import type { GameSound } from "../audio/game-music";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, InfoRow, PersonRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
 import { Toolbar, useDisplayNameLookup } from "../components/UI";
+import { DayBest } from "./day-best";
 import "./lobby.css";
 
 /** Where the player stands with the set of this slot. */
@@ -37,7 +39,7 @@ type Chip = readonly ["mint" | "peach" | "yellow" | "grey", string];
 /** The waiting screen of a game played one set per slot (자유투·컬링·승부차기·산타):
  * the set, today's board, the rules, and the button pinned to the bottom. */
 export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트", slot, next, about, openChip = ["mint", "지금 할 수 있어요"], done, closed, facts, startNote,
-  startLabel, busyLabel = "준비 중…", recoverLabel, starting, onStart, onPractice, onReload, onResend, error, syncError, records, me, unit, guide, sound, hideBar = false, children }: {
+  startLabel, busyLabel = "준비 중…", recoverLabel, starting, onStart, onPractice, onReload, onResend, error, syncError, records, me, unit, guide, best, sound, hideBar = false, children }: {
   title: string; tone: "peach" | "sky" | "mint"; gold: number; onBack: () => void;
   art: string;
   phase: SetPhase;
@@ -65,6 +67,8 @@ export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트
   records?: readonly LobbyRecord[] | null;
   me: string; unit: string;
   guide: ReactNode;
+  /** The game whose best run of the day may be paid as well. */
+  best?: DayBestGame;
   /** The game's music and effects. */
   sound: GameSound;
   /** The full-screen game is over the page. */
@@ -139,7 +143,7 @@ export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트
               side={<b className="score">{player.best}<small>{unit}</small></b>} />)}</ol>}
         </section>}
         <section className="card setting-list">
-          <InfoRow label="게임 방법과 보상">{guide}</InfoRow>
+          <InfoRow label="게임 방법과 보상">{guide}{best && <DayBest game={best} />}</InfoRow>
           <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
         </section>
       </div>

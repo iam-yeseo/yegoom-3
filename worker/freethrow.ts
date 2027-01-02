@@ -1,11 +1,11 @@
-import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, playClosed, scoreCounts } from '../shared/balance';
+import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, playClosed, rulesFrom, scoreCounts } from '../shared/balance';
 import { cleanShots, replayShots } from '../shared/freethrow-physics';
 import type {
   FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
 } from '../shared/types';
 import { kstDate, weekStart } from './rules';
 import { checkOfficialStart } from './official-start';
-import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
+import { soloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 import { coversPlay } from './solo-pace';
 export { cleanShots };
 
@@ -26,7 +26,7 @@ export class FreeThrowError extends Error {
 }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
-const { goalScore, goalGold, engine, fixedEngine } = FREETHROW_RULES;
+const { engine, fixedEngine } = FREETHROW_RULES;
 const completedRow = (row: SetRow) => row.finished_at !== null;
 const deadlineOf = (row: SetRow) => row.deadline_ms ?? freeThrowDeadline(row.slot);
 const SET_COLUMNS = 'id, request_id, slot, date, deadline_ms, engine, shots, made, points, gold, inputs_json, results_json, finish_token, created_at, finished_at';
@@ -57,7 +57,7 @@ function summaryOf(user: Actor, set: SetRow | null, window: SoloWindow, now: num
 
 /** Bootstrap only needs the set in the current window. */
 export async function getFreeThrowSummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<FreeThrowSummary> {
-  const window = windows?.freethrow ?? await readSoloWindow(db, 'freethrow', now);
+  const window = windows?.freethrow ?? soloWindow('freethrow', now);
   const set = user.role === 'player' ? await db.prepare(`SELECT ${SET_COLUMNS} FROM freethrow_sets WHERE user_id = ? AND slot = ?`)
     .bind(user.id, window.slot).first<SetRow>() : null;
   return summaryOf(user, set, window, now);
@@ -72,7 +72,7 @@ function setView(row: SetRow, now: number): FreeThrowSet {
 }
 
 export async function getFreeThrowState(db: D1Database, user: Actor, now = Date.now()): Promise<FreeThrowState> {
-  const window = await readSoloWindow(db, 'freethrow', now), date = kstDate(new Date(now));
+  const window = soloWindow('freethrow', now), date = kstDate(new Date(now));
   const [sets, board] = await Promise.all([
     user.role === 'player' ? recentSet(db, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, s.slot, s.made FROM freethrow_sets s JOIN users u ON u.id = s.user_id
@@ -90,7 +90,7 @@ export async function startFreeThrowSet(db: D1Database, user: Actor, input: Reco
   const prior = () => db.prepare('SELECT slot FROM freethrow_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same set; it never opens a second one.
   if (await prior()) return getFreeThrowState(db, user, now);
-  const { slot, nextSlotAt } = await readSoloWindow(db, 'freethrow', now);
+  const { slot, nextSlotAt } = soloWindow('freethrow', now);
   if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new FreeThrowError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new FreeThrowError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // An old tab would show a stationary basket for a new moving-hoop set.
@@ -131,6 +131,7 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
   if (!coversPlay(set.created_at, now, shots.at(-1)?.t ?? 0)) throw new FreeThrowError(400, 'INVALID_SET', '던진 시간이 올바르지 않아요.');
   const results = replayShots(shots, set.slot, set.engine);
   const made = results.filter(result => result.made).length;
+  const { goalScore, goalGold } = rulesFrom(FREETHROW_RULES, set.created_at);
   const points = scoreCounts(set.date, now) ? made * goalScore : 0, gold = made * goalGold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE freethrow_sets SET shots = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?

@@ -1,9 +1,9 @@
-import { CATCHMIND_RULES, PLAY_RULES, playClosed, playWindow, scoreCounts } from '../shared/balance';
+import { CATCHMIND_RULES, PLAY_RULES, playClosed, playWindow, rulesFrom, scoreCounts } from '../shared/balance';
 import { catchmindImageSizeProblem, catchmindKey, catchmindWordProblem, cleanCatchmindWord } from '../shared/catchmind';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
 import type { CatchmindAction, CatchmindGalleryResponse, CatchmindPlayer, CatchmindPollResponse, CatchmindResponse, CatchmindState, CatchmindSummary } from '../shared/types';
 import { hashToken } from './crypto';
-import { resumedAtSql, sinceResume } from './game-switches';
+import { restedUntil, resumedAtSql, sinceResume } from './game-switches';
 import { kstDate, kstTimestamp, weekStart } from './rules';
 import { binaryBytes, canonicalBase64 } from './photos';
 
@@ -11,7 +11,7 @@ interface Actor { id: string; role: 'player' | 'admin' }
 interface RoundRow {
   id: string; number: number; drawer_id: string; word: string; normalized_word: string;
   status: 'draft' | 'open' | 'ended'; has_image: number; round_date: string | null; published_at: string | null; ended_at: string | null;
-  wrong_count: number; winner_id: string | null; end_reason: 'correct' | 'misses' | 'manual' | null;
+  created_at: string; wrong_count: number; winner_id: string | null; end_reason: 'correct' | 'misses' | 'manual' | null;
 }
 interface TurnRow { drawer_id: string | null; round_id: string | null; version: number }
 interface RequestRow { id: string; action: string; payload_hash: string; result_round_id: string }
@@ -230,7 +230,8 @@ async function readState(db: D1Database, user: Actor, now: Date): Promise<{ catc
   const drawer = people.get(round?.drawer_id ?? '') ?? null;
   const next = people.get(turn.drawer_id ?? '') ?? null;
   const winner = people.get(round?.winner_id ?? '') ?? null;
-  const skipTime = round?.status === 'ended' && round.ended_at ? sinceResume(Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs : NaN;
+  const rules = rulesFrom(CATCHMIND_RULES, round?.created_at);
+  const skipTime = round?.status === 'ended' && round.ended_at ? sinceResume('catchmind', Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs : NaN;
   const skipAvailableAt = Number.isFinite(skipTime) ? new Date(skipTime).toISOString() : null;
   const playing = user.role === 'player'; const author = playing && round?.drawer_id === user.id;
   const guesses = round ? (await db.prepare(`SELECT g.id, g.answer, g.correct, g.created_at, u.id AS player_id, u.username, u.display_name, u.character, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
@@ -247,8 +248,8 @@ async function readState(db: D1Database, user: Actor, now: Date): Promise<{ catc
     round: round ? { id: round.id, number: round.number, status: round.status, drawer: drawer!, word: (author || round.status === 'ended') && round.word ? round.word : null,
       image: round.has_image && (round.status !== 'draft' || author) ? `/api/catchmind/rounds/${encodeURIComponent(round.id)}/image` : null,
       wrongCount: round.wrong_count,
-      hint: round.wrong_count >= CATCHMIND_RULES.hintAfter ? { firstCharacter: letters[0]!, length: letters.length } : null,
-      winner, winnerScored: winnerScored(round), endReason: round.end_reason, publishedAt: round.published_at, endedAt: round.ended_at,
+      hint: round.wrong_count >= rules.hintAfter ? { firstCharacter: letters[0]!, length: letters.length } : null,
+      winner, winnerScored: winnerScored(round), createdAt: round.created_at, endReason: round.end_reason, publishedAt: round.published_at, endedAt: round.ended_at,
       guesses: guesses.map(guess => ({ id: guess.id, answer: guess.answer, correct: Boolean(guess.correct), createdAt: guess.created_at,
         player: { id: guess.player_id, username: guess.username, displayName: guess.display_name, photoVersion: guess.photo_version, character: guess.character ?? defaultCharacter(guess.username) } })) } : null,
     canClaim: playing && !turn.drawer_id && !round,
@@ -304,8 +305,8 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
   if (action === 'guess' && round?.drawer_id === user.id) throw new CatchmindError(403, 'DRAWER_CANNOT_GUESS', '출제자는 자기 그림을 맞힐 수 없어요.');
   if (action === 'guess' && round?.status !== 'open') throw new CatchmindError(409, 'ROUND_CHANGED', '맞히기가 끝났거나 아직 그림이 공개되지 않았어요.');
   if (action === 'next' && turn.drawer_id !== user.id) throw new CatchmindError(403, 'NOT_DRAWER', '다음 출제자만 새 판을 시작할 수 있어요.');
-  if (action === 'skip' && (round?.status !== 'ended' || !round.ended_at || now.getTime() < sinceResume(Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs)) {
-    throw new CatchmindError(409, 'SKIP_NOT_READY', '판이 끝난 뒤 10분이 지나면 차례를 넘길 수 있어요.');
+  if (action === 'skip' && (round?.status !== 'ended' || !round.ended_at || now.getTime() < sinceResume('catchmind', Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs)) {
+    throw new CatchmindError(409, 'SKIP_NOT_READY', `판이 끝난 뒤 ${CATCHMIND_RULES.skipAfterMs / 60_000}분이 지나면 차례를 넘길 수 있어요.`);
   }
   const attempt = crypto.randomUUID();
   const resultRoundId = action === 'claim' || action === 'next' ? crypto.randomUUID() : round!.id;
@@ -320,8 +321,8 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
     else if (action === 'skip') {
       // The wait counts from the round's end, or from when the game was switched back on if that came later.
       guard += ` AND r.status = 'ended' AND t.drawer_id = ? AND t.drawer_id != u.id AND unixepoch('now') * 1000 >= MAX(ROUND((julianday(r.ended_at) - 2440587.5) * 86400000),
-        COALESCE(ROUND((julianday(${resumedAtSql('catchmind')}) - 2440587.5) * 86400000), 0)) + ?`;
-      guardValues.push(String(input.expectedTurnId), CATCHMIND_RULES.skipAfterMs);
+        COALESCE(ROUND((julianday(${resumedAtSql('catchmind')}) - 2440587.5) * 86400000), 0), ?) + ?`;
+      guardValues.push(String(input.expectedTurnId), restedUntil('catchmind', now.getTime()), CATCHMIND_RULES.skipAfterMs);
     }
     else if (action === 'publish') {
       const start = kstTimestamp(kstDate(now), '00:00:00');
@@ -355,6 +356,7 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
       WHERE id = ? AND EXISTS (SELECT 1 FROM catchmind_requests WHERE id = ?)`)
       .bind(now.toISOString(), round!.id, attempt));
   } else {
+    const { endAfter, score, gold, painterScore, painterGold } = rulesFrom(CATCHMIND_RULES, round!.created_at);
     writes.push(db.prepare(`INSERT INTO catchmind_guesses (id, round_id, player_id, answer, normalized_answer, correct, created_at)
       SELECT q.id, r.id, q.user_id, ?, ?, r.normalized_word = ?, q.created_at
       FROM catchmind_requests q JOIN catchmind_rounds r ON r.id = q.round_id WHERE q.id = ?`)
@@ -366,15 +368,18 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
       winner_id = CASE WHEN (SELECT correct FROM catchmind_guesses WHERE id = ?) = 1 THEN ? ELSE NULL END,
       wrong_count = wrong_count + CASE WHEN (SELECT correct FROM catchmind_guesses WHERE id = ?) = 1 THEN 0 ELSE 1 END
       WHERE id = ? AND EXISTS (SELECT 1 FROM catchmind_requests WHERE id = ?)`)
-      .bind(attempt, CATCHMIND_RULES.endAfter, attempt, CATCHMIND_RULES.endAfter, attempt, CATCHMIND_RULES.endAfter, now.toISOString(), attempt, user.id, attempt, round!.id, attempt));
+      .bind(attempt, endAfter, attempt, endAfter, attempt, endAfter, now.toISOString(), attempt, user.id, attempt, round!.id, attempt));
     // A round published on an earlier day can still be solved, and the winner
     // still takes the gold, but its score only counts before its day closed.
     const counted = scoreCounts(round!.round_date!, now.getTime());
-    for (const [currency, amount] of [['gold', CATCHMIND_RULES.gold], ...(counted ? [['score', CATCHMIND_RULES.score]] as const : [])] as const) {
+    const week = weekStart(new Date(kstTimestamp(round!.round_date!, '00:00:00')));
+    for (const [who, currency, amount] of [['g.player_id', 'gold', gold], ['g.player_id', 'score', score], ['r.drawer_id', 'gold', painterGold], ['r.drawer_id', 'score', painterScore]] as const) {
+      if (!amount || currency === 'score' && !counted) continue;
+      const painter = who === 'r.drawer_id';
       writes.push(db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        SELECT ?, g.player_id, ?, ?, '캐치마인드 정답', ?, g.created_at, ? FROM catchmind_guesses g
+        SELECT ?, ${who}, ?, ?, ?, ?, g.created_at, ? FROM catchmind_guesses g JOIN catchmind_rounds r ON r.id = g.round_id
         WHERE g.id = ? AND g.correct = 1`)
-        .bind(crypto.randomUUID(), currency, amount, `catchmind:${currency}:${round!.id}`, currency === 'score' ? weekStart(new Date(kstTimestamp(round!.round_date!, '00:00:00'))) : null, attempt));
+        .bind(crypto.randomUUID(), currency, amount, painter ? '캐치마인드 그린 사람' : '캐치마인드 정답', `catchmind:${currency}:${round!.id}${painter ? '#painter' : ''}`, currency === 'score' ? week : null, attempt));
     }
   }
   // Both the end-of-round trigger and a skip can assign a new drawer. Only

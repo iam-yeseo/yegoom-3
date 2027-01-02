@@ -256,6 +256,8 @@ describe('a photo in the frame', () => {
     expect(await status('siwon', '/admin/myroom/photos/' + id, { remove: true }, 'PUT')).toBe(403);
     const before = (await room('min')).saved!;
     expect(await get('admin', '/admin/myroom/photos/' + id, { remove: true }, 'PUT')).toEqual({ photos: [] });
+    expect((await db.prepare("SELECT after_json FROM admin_changes WHERE target = 'report:photo' ORDER BY rowid").all<{ after_json: string }>()).results.map(row => JSON.parse(row.after_json)))
+      .toEqual([{ name: 'min', hidden: false }, { name: 'min', hidden: true }]);
 
     for (const who of ['min', 'siwon', 'yeseo', 'admin']) expect(await status(who, '/myroom/photos/' + id), who).toBe(404);
     const state = await room('min');

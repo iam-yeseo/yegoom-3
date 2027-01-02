@@ -1,11 +1,11 @@
+import { restsOn } from '../shared/game-switches';
 import { VAULT_RULES } from '../shared/balance';
 import {
-  firstVaultSchedule, isVaultId, settleVault, vaultSchedule,
+  firstVaultSchedule, isVaultId, settleVault, vaultRulesOf, vaultRulesOn, vaultSchedule,
   type VaultChoice, type VaultResponse, type VaultResult, type VaultRound, type VaultStats, type VaultSummary,
 } from '../shared/vault';
 import { kstDate, kstTimestamp } from './rules';
 import { randomInt } from './shop';
-import { readOperation, readOperationHistory } from './operation-settings';
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RoundRow {
@@ -34,21 +34,16 @@ async function schedule(db: D1Database, now: Date) {
     let rounds: VaultRound[];
     if (!last) {
       const hour = Math.ceil((now.getTime() - kstTimestamp(today, '00:00:00')) / HOUR);
-      rounds = firstVaultSchedule(today, randomInt, hour, await readOperation(db, 'vault', today));
+      rounds = firstVaultSchedule(today, randomInt, hour);
       if (!rounds.length) return;
     } else {
       rounds = [];
-      // Draw each missing day with the settings effective on that date.
-      // One range read covers even a long absence. Never split a day between
+      // Each missing day is drawn by the rules of that date. Never split a day between
       // writes, since the newest id is the compare-and-set cursor.
       const start = kstTimestamp(last.id.slice(0, 10), '00:00:00') + DAY;
       const end = Math.min(now.getTime(), start + 119 * DAY);
-      const history = await readOperationHistory(db, 'vault', kstDate(new Date(start)), kstDate(new Date(end)));
-      let current = 0;
       for (let day = start; day <= end && rounds.length < 120; day += DAY) {
-        const date = kstDate(new Date(day));
-        while (history[current + 1] && history[current + 1]!.effectiveFrom <= date) current++;
-        rounds.push(...vaultSchedule(date, randomInt, history[current]!.settings));
+        rounds.push(...vaultSchedule(kstDate(new Date(day)), randomInt));
       }
     }
     const result = await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base)
@@ -68,17 +63,22 @@ async function schedule(db: D1Database, now: Date) {
 export async function advanceVault(db: D1Database, now: Date): Promise<void> {
   await schedule(db, now);
   const at = now.toISOString();
-  const due = await db.prepare(`SELECT id, closes_at, carry IS NULL AS unopened,
+  const due = await db.prepare(`SELECT id, opens_at, closes_at, carry IS NULL AS unopened,
+      (SELECT opens_at FROM vault_rounds p WHERE p.id < vault_rounds.id AND p.skipped = 0 ORDER BY p.id DESC LIMIT 1) AS before_at,
       EXISTS (SELECT 1 FROM game_switches WHERE game_id = 'vault' AND enabled = 0) AS off
     FROM vault_rounds WHERE claimed IS NULL AND opens_at <= ? AND (carry IS NULL OR closes_at <= ?) ORDER BY opens_at`)
-    .bind(at, at).all<{ id: string; closes_at: string; unopened: number; off: number }>();
+    .bind(at, at).all<{ id: string; opens_at: string; closes_at: string; unopened: number; before_at: string | null; off: number }>();
+  let before = due.results[0]?.before_at ?? null;
   const batch: D1PreparedStatement[] = [];
-  for (const { id, closes_at, unopened, off } of due.results) {
-    if (off && unopened) {
+  for (const { id, opens_at, closes_at, unopened, off } of due.results) {
+    if ((off || restsOn('vault', id.slice(0, 10))) && unopened) {
       batch.push(db.prepare(`UPDATE vault_rounds SET carry = 0, claimed = 0, token = 'off', skipped = 1
         WHERE id = ? AND carry IS NULL`).bind(id));
       continue;
     }
+    // Each vault keeps the rules it opened with, so what it passes on follows the rules of the one before.
+    const { maxCarry, maxCarries } = vaultRulesOf({ opensAt: before ?? opens_at });
+    before = opens_at;
     // A failed group's payout is zero. Fines never enter the pot. Leftovers
     // roll over at most maxCarries times in a row; the count restarts at zero.
     batch.push(db.prepare(`UPDATE vault_rounds SET (carry, carries) = (
@@ -86,7 +86,7 @@ export async function advanceVault(db: D1Database, now: Date): Promise<void> {
           SELECT CASE WHEN carries >= ?1 THEN 0
             ELSE MIN(?2, base + carry - CASE WHEN claimed <= base + carry THEN claimed ELSE 0 END) END AS spare, carries AS rolled
           FROM vault_rounds WHERE id < ?3 AND skipped = 0 ORDER BY id DESC LIMIT 1))
-      WHERE id = ?3 AND carry IS NULL`).bind(VAULT_RULES.maxCarries, VAULT_RULES.maxCarry, id));
+      WHERE id = ?3 AND carry IS NULL`).bind(maxCarries, maxCarry, id));
     if (at < closes_at) {
       batch.push(db.prepare(`INSERT INTO notifications (kind, audience, payload_json, created_at, reference)
         SELECT 'game', 'all', json_object('kind','vault','event','open','roundId',id,'total',base + carry,'carry',carry,'carries',carries,'closesAt',closes_at),
@@ -114,7 +114,7 @@ export async function advanceVault(db: D1Database, now: Date): Promise<void> {
           FROM vault_rounds r JOIN vault_entries e ON e.round_id = r.id
           JOIN user_balances b ON b.user_id = e.user_id
           WHERE r.id = ?2 AND r.token = ?3 AND r.claimed > r.base + r.carry
-            AND b.gold * ?1 >= 100`).bind(VAULT_RULES.failureFinePercent, id, token),
+            AND b.gold * ?1 >= 100`).bind(vaultRulesOf({ opensAt: opens_at }).failureFinePercent, id, token),
         // Do not spoil the reveal in the bell or toast.
         db.prepare(`INSERT INTO notifications (kind, audience, user_id, payload_json, created_at, reference)
           SELECT 'game', 'user', e.user_id, json_object('kind','vault','event','result','roundId',r.id),
@@ -171,7 +171,7 @@ async function enter(db: D1Database, user: Actor, input: Record<string, unknown>
     throw new VaultError(400, 'INVALID_AMOUNT', '가져갈 금액을 0G부터 1G 단위로 적어 주세요.');
   }
   if (typeof roundId !== 'string' || !roundId.startsWith(kstDate(now) + ':')) throw closed();
-  const at = now.toISOString();
+  const at = now.toISOString(), { fine } = vaultRulesOn(kstDate(now));
   const [insert] = await db.batch([
     db.prepare(`INSERT INTO vault_entries (round_id, user_id, amount, entered_at)
       SELECT r.id, u.id, ?1, ?2 FROM vault_rounds r JOIN users u ON u.id = ?3 AND u.role = 'player' AND u.active = 1
@@ -179,13 +179,13 @@ async function enter(db: D1Database, user: Actor, input: Record<string, unknown>
         AND r.opens_at <= ?2 AND ?2 < r.closes_at
         AND ${DB_WINDOW}
         AND (?1 <= r.base + r.carry OR COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?5)
-      ON CONFLICT (round_id, user_id) DO NOTHING`).bind(amount, at, user.id, roundId, VAULT_RULES.fine),
-    db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
+      ON CONFLICT (round_id, user_id) DO NOTHING`).bind(amount, at, user.id, roundId, fine),
+    ...(fine ? [db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, e.user_id, 'gold', ?, '금고 털기 체포 벌금', ?, e.entered_at
       FROM vault_entries e JOIN vault_rounds r ON r.id = e.round_id
       WHERE e.round_id = ? AND e.user_id = ? AND e.amount > r.base + r.carry
       ON CONFLICT (reference) DO NOTHING`)
-      .bind(crypto.randomUUID(), -VAULT_RULES.fine, `vault:${roundId}:fine:${user.id}`, roundId, user.id),
+      .bind(crypto.randomUUID(), -fine, `vault:${roundId}:fine:${user.id}`, roundId, user.id)] : []),
   ]);
   if (insert!.meta.changes) return;
   const state = await db.prepare(`SELECT e.amount, r.base + r.carry AS total, u.active
@@ -199,20 +199,18 @@ async function enter(db: D1Database, user: Actor, input: Record<string, unknown>
   if (!state.active) throw denied();
   if (state.amount === amount) return; // Lost-response retry, including 0G or an overbid.
   if (state.amount !== null) throw new VaultError(409, 'ALREADY_ENTERED', '이미 챙길 금액을 정했어요. 한 번 정하면 바꿀 수 없어요.');
-  if (amount > state.total) throw new VaultError(409, 'INSUFFICIENT_GOLD', `벌금 ${VAULT_RULES.fine.toLocaleString('ko-KR')}G가 없어서 금고 총액까지만 고를 수 있어요.`);
+  if (amount > state.total) throw new VaultError(409, 'INSUFFICIENT_GOLD', `벌금 ${fine.toLocaleString('ko-KR')}G가 없어서 금고 총액까지만 고를 수 있어요.`);
   throw closed();
 }
 
 interface HistoryRow extends RoundRow {
   user_id: string | null; display_name: string | null; amount: number | null; failure_fine: number | null;
 }
-type StatsRow = Omit<VaultStats, 'wins' | 'fines'> & { gold: number; failure_fines: number };
+type StatsRow = Omit<VaultStats, 'wins'> & { gold: number };
 
 async function response(db: D1Database, user: Actor, now: Date, before: string | null): Promise<VaultResponse> {
-  const [summary, { firstHour, lastHour, durationMinutes }] = await Promise.all([
-    readVaultSummary(db, user, now),
-    readOperation(db, 'vault', kstDate(now)),
-  ]);
+  const summary = await readVaultSummary(db, user, now);
+  const { firstHour, lastHour, durationMs } = vaultRulesOn(kstDate(now));
   const at = now.toISOString();
   const [page, personal] = await db.batch([
     // The amount would reveal another player's balance. Only look up my own receipt.
@@ -230,16 +228,17 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
       SELECT e.round_id, e.amount, r.claimed, r.base + r.carry AS total,
         e.amount > r.base + r.carry AS arrested, r.claimed > r.base + r.carry AS failed,
         CASE WHEN e.amount <= r.base + r.carry AND r.claimed <= r.base + r.carry THEN e.amount ELSE 0 END AS payout,
-        -f.amount AS failure_fine, SUM(e.amount <> 0) OVER (ORDER BY e.round_id) AS streak_group
+        -f.amount AS failure_fine, -c.amount AS fine, SUM(e.amount <> 0) OVER (ORDER BY e.round_id) AS streak_group
       FROM vault_entries e JOIN vault_rounds r ON r.id = e.round_id
       LEFT JOIN ledger f ON f.reference = ${FAILURE_REFERENCE}
+      LEFT JOIN ledger c ON e.amount > r.base + r.carry AND c.reference = 'vault:' || r.id || ':fine:' || e.user_id
       WHERE e.user_id = ?1 AND r.claimed IS NOT NULL AND r.closes_at <= ?2
     ), streaks AS (
       SELECT COUNT(*) AS length FROM plays WHERE amount = 0 GROUP BY streak_group
     )
     SELECT COUNT(*) AS played, COUNT(*) FILTER (WHERE arrested) AS arrests,
       COUNT(*) FILTER (WHERE NOT arrested AND failed) AS failures, COUNT(*) FILTER (WHERE amount = 0) AS zero,
-      COALESCE(SUM(failure_fine),0) AS failure_fines,
+      COALESCE(SUM(failure_fine),0) + COALESCE(SUM(fine),0) AS fines,
       COALESCE(SUM(payout),0) AS earned, COALESCE(MAX(payout),0) AS best,
       COUNT(*) FILTER (WHERE payout = total AND NOT EXISTS (
         SELECT 1 FROM vault_entries o WHERE o.round_id = plays.round_id AND o.user_id <> ?1)) AS soloJackpot,
@@ -267,9 +266,9 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
     if (history.length === PAGE) break;
     history.push(settleVault(round, entries));
   }
-  const { gold, failure_fines, ...counts } = personal!.results[0] as unknown as StatsRow;
-  const stats = { ...counts, wins: counts.played - counts.failures - counts.arrests, fines: counts.arrests * VAULT_RULES.fine + failure_fines };
-  return { summary, hours: { firstHour, lastHour, durationMinutes }, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
+  const { gold, ...counts } = personal!.results[0] as unknown as StatsRow;
+  const stats = { ...counts, wins: counts.played - counts.failures - counts.arrests };
+  return { summary, hours: { firstHour, lastHour, durationMs }, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
 }
 
 export async function vaultRoute(db: D1Database, user: Actor, action: string | undefined, method: string,

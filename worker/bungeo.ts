@@ -3,7 +3,7 @@ import {
   dayAt, levelAt, newProfile, openShop, settle, startRun,
   type Profile, type Run,
 } from '../shared/bungeo';
-import { readSoloWindow } from './solo-hours';
+import { soloWindow } from './solo-hours';
 import { soloClockLabel } from '../shared/solo-hours';
 import type { BungeoHistory, BungeoRequest, BungeoView } from '../shared/bungeo-api';
 import { hashToken } from './crypto';
@@ -107,7 +107,7 @@ function replay(shop: Shop, input: Record<string, unknown>, now: number, slot: n
 }
 
 export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<string, unknown>, now = Date.now()): Promise<BungeoView> {
-  const [current, { slotStart, nextSlotAt, hours }] = await Promise.all([read(db, user), readSoloWindow(db, 'bungeo', now)]);
+  const current = await read(db, user), { slotStart, nextSlotAt, hours } = soloWindow('bungeo', now);
   // Yesterday's last service always ended at 23:50, even before a later opening today.
   const beforeOpening = dayAt(slotStart) !== dayAt(now);
   const slot = beforeOpening ? nextSlotAt : slotStart;

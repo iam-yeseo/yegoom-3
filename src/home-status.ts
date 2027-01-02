@@ -4,7 +4,7 @@ import { soloClockLabel } from "../shared/solo-hours";
 import { quizAt, quizHours, quizTime } from "../shared/quiz";
 import { vaultClosingTime } from "../shared/vault";
 import type { GameState } from "../shared/types";
-import { formatTime } from "./format";
+import { formatTime, openingDay } from "./format";
 import { honorific } from "./names";
 import type { santaPhase } from "../shared/balance";
 import type { HomeData } from "./screens/Home";
@@ -87,7 +87,7 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf): string {
     }
     case "snack": {
       const { status, ordered } = data.snack;
-      if (status === "weekend") return "휴무";
+      if (status === "rest") return "휴무";
       if (status === "cancelled") return "주문 취소";
       if (status === "closed") return ordered ? "배달 도착" : "결과 공개";
       return ordered ? "주문 완료" : "주문 가능";
@@ -131,7 +131,7 @@ export function waitingText(id: string, status: string, data: HomeData): string 
       return `내 예측 ${id === "luck" ? `${game.prediction}점` : formatTime(game.prediction)}`;
   }
   if (id === "snack" && status !== PAUSED) {
-    if (data.snack.status === "weekend") return "휴무 · 월요일 0시 오픈";
+    if (data.snack.status === "rest") return `휴무 · ${openingDay(data.snack.nextOpenAt)} 0시 오픈`;
     if (status === "주문 완료") return `주문 완료 · ${clock(data.snack.closesAt)} 배달`;
   }
   if (id === "quiz" && data.quiz.open && (data.quiz.mine === "answered" || data.quiz.mine === "late")) return `${quizTime(data.quiz.open.closesAt)}에 정답 공개`;
@@ -161,7 +161,7 @@ export function soloStatus(id: string, data: HomeData, { phase, closed }: { phas
     case "freethrow": return set(data.freethrow, "도전 가능");
     case "curling": return set(data.arcade.curling, "도전 가능");
     case "penalty": return set(data.arcade.penalty, "도전 가능");
-    case "yacht-single": return say(data.claw.isAdmin ? "리더보드" : `첫 굴림 ${YACHT_RULES.singleGold}G`);
+    case "yacht-single": return say(data.claw.isAdmin || !YACHT_RULES.singleGold ? "리더보드" : `첫 굴림 ${YACHT_RULES.singleGold}G`);
     case "stock": return say(!data.stock ? "준비 중" : data.stock.open ? "장 열림" : data.stock.holiday ? "휴장" : "장 마감");
     default: return say("");
   }

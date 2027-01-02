@@ -13,7 +13,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기' }).click();
-  await expect(page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
+  await expect(username === 'admin' ? page.locator('.ops-shell') : page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
 }
 async function shot(page: Page, name: string, info: TestInfo) {
   await mkdir('docs/screenshots', { recursive: true });
@@ -62,28 +62,20 @@ test('a game author sees the trading lock on the linked stock, and other stocks 
   await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
 });
 
-test('administrators see the stock news card and cannot trade', async ({ page }) => {
+test('administrators see the AI news card and cannot trade', async ({ page }) => {
   await login(page, 'admin');
-  // The market's tools sit under its row on the operator's 게임 tab.
-  await page.evaluate(() => { location.hash = '/games'; });
-  const row = page.getByRole('region', { name: '주식 시장 운영 설정', exact: true });
-  await expect(row).toContainText('OpenAI 키 없음 · 템플릿');
-  await row.locator('.admin-card-toggle').click();
-  const card = row.getByRole('group', { name: '주식 뉴스 운영' });
-  await expect(card).toContainText('OpenAI 키 없음 · 템플릿');
-  await expect(card.getByText('오늘', { exact: true })).toBeVisible();
-  // Switch the engine to Claude and back.
-  const openAI = card.getByRole('button', { name: 'OpenAI', exact: true });
-  await openAI.press('ArrowRight');
-  await expect(openAI).toHaveAttribute('aria-pressed', 'true');
-  await card.getByRole('button', { name: 'Claude', exact: true }).click();
-  await expect(card).toContainText('Claude 키 없음 · 템플릿');
-  // The card ignores a tap while the previous change is still finishing (its
-  // follow-up refresh), so tap again until the switch back is taken.
-  await expect(async () => {
-    await openAI.click();
-    await expect(card).toContainText('OpenAI 키 없음 · 템플릿', { timeout: 1500 });
-  }).toPass({ timeout: 15000 });
+  await page.evaluate(() => { location.hash = '/admin/market'; });
+  const card = page.getByRole('region', { name: 'AI 뉴스', exact: true });
+  await expect(card).toContainText('OpenAI 키 없음, Claude 키 없음');
+  await expect(card).toContainText('고른 AI의 키가 없어서 미리 써 둔 뉴스가 나가고 있어요.');
+  // Switch the writer to Claude and back.
+  const openAI = card.getByRole('radio', { name: 'OpenAI', exact: true }), claude = card.getByRole('radio', { name: 'Claude', exact: true });
+  await expect(openAI).toBeChecked();
+  await claude.click();
+  await expect(claude).toBeChecked();
+  await expect(openAI).toBeEnabled();
+  await openAI.click();
+  await expect(openAI).toBeChecked();
   await page.evaluate(() => { location.hash = '/stock/YEGM'; });
   await expect(page.getByRole('button', { name: '운영자는 거래할 수 없어요' })).toBeDisabled();
 });

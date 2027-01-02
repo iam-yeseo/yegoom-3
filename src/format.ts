@@ -71,3 +71,10 @@ export function formatDaysAgo(value: string, now = Date.now()): string {
 export function formatDay(value: string, now = Date.now()): string {
   return formatRecent(value, now).replace(/ \d{2}시 \d{2}분$/, "");
 }
+
+const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+/** When something that rests opens again: the weekday within the coming week, otherwise the date. */
+export function openingDay(at: string, now = Date.now()): string {
+  const day = new Date(Date.parse(at) + 9 * 3_600_000);
+  return Date.parse(at) - now < 6 * 86_400_000 ? `${DAYS[day.getUTCDay()]}요일` : `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일`;
+}

@@ -1,7 +1,7 @@
 import { addTradingDays, kstDateOf, nextDate } from '../shared/market-calendar';
 import { applyEffect } from '../shared/stock-engine';
 import {
-  resolveSnack, snackArticle, snackMenus, snackWindow, validSnackOrder,
+  resolveSnack, snackArticle, snackMenus, snackRulesOn, snackWindow, validSnackOrder,
   type SnackEntry, type SnackMarket, type SnackResponse, type SnackResult, type SnackSummary, type SnackTicker,
 } from '../shared/snack';
 import { kstTime, kstTimestamp, weekStart } from './rules';
@@ -37,13 +37,16 @@ export async function settleDueSnacks(db: D1Database, now: Date) {
   // after midnight. A single order is never public, not even to an admin.
   for (const round of due.results) {
     const orders: SnackEntry[] = JSON.parse(round.entries);
-    const date = round.round_date, at = round.closes_at, token = crypto.randomUUID();
+    const date = round.round_date, at = round.closes_at, rules = snackRulesOn(date);
+    // Too few orders: the round is not in the history either.
+    const token = orders.length < rules.minPlayers ? 'canceled' : crypto.randomUUID();
     const batch = [db.prepare(`UPDATE snack_rounds SET players = ?, token = ?
       WHERE round_date = ? AND players IS NULL`).bind(orders.length, token, date)];
-    if (orders.length >= 2) {
+    if (orders.length >= rules.minPlayers) {
       const menus: string[] = JSON.parse(round.menus_json);
-      const { scores, rows } = resolveSnack(menus, orders);
-      const awards = orders.map(({ userId }, i) => ({ userId, score: scores[i], reference: `snack:${date}:score:${userId}` }));
+      const { scores, golds, rows } = resolveSnack(menus, orders, rules);
+      const awards = orders.flatMap(({ userId }, i) => ([['score', scores[i]], ['gold', golds[i]]] as const)
+        .map(([currency, amount]) => ({ userId, currency, amount, reference: `snack:${date}:${currency}:${userId}` })));
       const events = rows.flatMap(({ ticker, effectBp, winner }, index) => {
         if (!ticker) return [];
         const article = snackArticle(ticker, menus[index], effectBp, winner < 0);
@@ -53,8 +56,9 @@ export async function settleDueSnacks(db: D1Database, now: Date) {
       batch.push(
         // The history includes zeroes. The ledger accepts nonzero amounts only.
         db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-          SELECT value->>'reference', value->>'userId', 'score', value->>'score', '예기요', value->>'reference', ?, ?
-          FROM json_each(?) WHERE value->>'score' > 0 AND ${won}`)
+          SELECT value->>'reference', value->>'userId', value->>'currency', value->>'amount', '예기요', value->>'reference', ?,
+            CASE WHEN value->>'currency' = 'score' THEN ? END
+          FROM json_each(?) WHERE value->>'amount' > 0 AND ${won}`)
           .bind(at, weekStart(new Date(at)), JSON.stringify(awards), date, token),
         db.prepare(`INSERT INTO notifications (kind, audience, user_id, payload_json, created_at, reference)
           SELECT 'game', 'user', user_id, json_object('kind','snack','roundDate',round_date), ?,
@@ -85,7 +89,7 @@ export async function readSnackSummary(db: D1Database, user: Actor, now: Date): 
     EXISTS (SELECT 1 FROM snack_rounds WHERE players IS NULL AND closes_at <= ?3) AS due`)
     .bind(window.roundDate, user.id, now.toISOString()).first<{ players: number; ordered: number; due: number }>())!;
   if (row.due) await settleDueSnacks(db, now);
-  return { ...window, status: window.status === 'closed' && row.players < 2 ? 'cancelled' : window.status,
+  return { ...window, status: window.status === 'closed' && row.players < snackRulesOn(window.roundDate).minPlayers ? 'cancelled' : window.status,
     players: row.players, ordered: !!row.ordered };
 }
 
@@ -150,7 +154,7 @@ async function markets(db: D1Database, history: SnackResult[], now: Date) {
 
 async function recent(db: D1Database, now: Date): Promise<SnackResult[]> {
   const rows = await db.prepare(`SELECT r.round_date, r.menus_json, o.user_id, u.display_name, o.cards_json, o.request
-    FROM (SELECT round_date, menus_json FROM snack_rounds WHERE players >= 2 AND closes_at <= ?
+    FROM (SELECT round_date, menus_json FROM snack_rounds WHERE players >= 2 AND token <> 'canceled' AND closes_at <= ?
       ORDER BY round_date DESC LIMIT 3) r
     JOIN snack_orders o ON o.round_date = r.round_date JOIN users u ON u.id = o.user_id
     ORDER BY r.round_date DESC, o.order_no`).bind(now.toISOString()).all<{
@@ -168,7 +172,7 @@ async function recent(db: D1Database, now: Date): Promise<SnackResult[]> {
 }
 
 async function receipt(db: D1Database, user: Actor, window: Window) {
-  if (window.status === 'weekend') return null;
+  if (window.status === 'rest') return null;
   const load = () => db.prepare(`SELECT r.menus_json, o.cards_json, o.request, o.order_no, o.ordered_at
     FROM snack_rounds r LEFT JOIN snack_orders o ON o.round_date = r.round_date AND o.user_id = ?
     WHERE r.round_date = ?`).bind(user.id, window.roundDate).first<{

@@ -1,3 +1,5 @@
+import { setSettings } from './console-settings';
+import { setLiveRows } from '../shared/live';
 import { settleDeferred } from './settle-deferred';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +9,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../worker/crypto';
 import { kstTimestamp } from '../shared/market-calendar';
+import { stockInfo } from '../shared/stocks';
 import { advanceStocks, commuteBaseline, readStockDetail, readStockMarket, runStockCron } from '../worker/stocks';
 import { syncAchievements } from '../worker/achievements';
 import { writeCloseNews } from '../worker/stock-ai';
@@ -81,6 +84,11 @@ class Market {
     this.workers.set(timestamp, instance);
     return instance;
   }
+  /** What the operators' record holds about one thing, oldest first. */
+  async changes(target: string) {
+    return (await this.db.prepare('SELECT before_json, after_json FROM admin_changes WHERE target = ? ORDER BY rowid').bind(target).all<{ before_json: string; after_json: string }>())
+      .results.map(row => [JSON.parse(row.before_json), JSON.parse(row.after_json)]);
+  }
   async request<T>(timestamp: number, username: string, path: string, method = 'GET', body?: unknown): Promise<{ status: number; data: T }> {
     const worker = await this.at(timestamp);
     let cookie = this.cookies.get(username);
@@ -114,6 +122,7 @@ beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
 }, 60_000);
 afterEach(async () => {
+  setLiveRows([]);
   await Promise.all(instances.splice(0).map(instance => instance.dispose()));
   await Promise.all(persisted.splice(0).map(path => rm(path, { recursive: true, force: true })));
 });
@@ -194,6 +203,64 @@ describe('stock market API', () => {
     const later = kst('2026-11-05', '10:11');
     expect((await market.request<{ error: { code: string } }>(later, 'min', '/api/stock/trade', 'POST',
       { requestId: 'late', ticker: 'YKHX', side: 'buy', quantity: 1, expectedVersion: ykhx.version })).data.error.code).toBe('PRICE_CHANGED');
+  });
+
+  it('follows the operator: another fee, no trades at all or of one company, and prices that move on', async () => {
+    const market = await Market.create(yesterdayClose), now = kst('2026-11-05', '10:03');
+    const quote = async (ticker: string) => (await market.request<StockMarketView>(now, 'min', '/api/stock')).data.stocks.find(stock => stock.ticker === ticker)!;
+    const trade = (requestId: string, ticker: string, version: number, side = 'buy') => market.request<StockTradeResponse & { error?: { code: string } }>(now, 'min', '/api/stock/trade', 'POST', { requestId, ticker, side, quantity: 7, expectedVersion: version });
+    const { price, version } = await quote('YKHX');
+    for (const [index, fee] of [0.025, 0, 0.1].entries()) {
+      await setSettings(market.db, { 'stock.fee': fee }, `2026-11-0${index + 1}`);
+      const before = await market.gold('min'), paid = fee ? Math.max(1, Math.ceil(Math.round(price * 7 * fee * 1e6) / 1e6)) : 0;
+      expect((await trade(`fee-${index}`, 'YKHX', version)).data).toMatchObject({ trade: { fee: paid, total: price * 7 + paid } });
+      expect(before - await market.gold('min')).toBe(price * 7 + paid);
+    }
+    await setSettings(market.db, { 'stock.halts.YKHX': true }, '2026-11-04');
+    const halted = await quote('YKHX');
+    expect(halted.halted).toBe(true);
+    expect((await trade('halted', 'YKHX', halted.version, 'sell')).data.error?.code).toBe('TRADING_STOPPED');
+    const open = await quote('SOAR');
+    expect((await trade('open', 'SOAR', open.version)).status).toBe(200);
+    await setSettings(market.db, { 'stock.trading': false, 'stock.halts.YKHX': false }, '2026-11-05');
+    expect((await trade('closed', 'SOAR', open.version, 'sell')).data.error?.code).toBe('TRADING_STOPPED');
+    expect((await market.request<StockDetailView>(now, 'min', '/api/stock/SOAR')).data.tradeBlock).toContain('거래를 잠시 쉬고');
+    const later = await market.request<StockMarketView>(kst('2026-11-05', '11:03'), 'min', '/api/stock');
+    expect(later.data.stocks.find(stock => stock.ticker === 'SOAR')!.version).toBeGreaterThan(open.version);
+    await market.expectBalanced();
+  });
+
+  it('moves the share, the way and as far as the rules of the round say, and nothing while the link is off', async () => {
+    const market = await Market.create(yesterdayClose);
+    await setSettings(market.db, { 'link.wake.ticker': 'AMAZ', 'link.wake.percent': 5, 'link.wake.better': 'late', 'link.luck.on': false }, '2026-11-05');
+    await setSettings(market.db, { 'link.luck.on': true, 'link.wake.ticker': 'MINJ' }, '2026-11-06');
+    const revealed = kst('2026-11-05', '10:04') + 30_000;
+    for (const [game, date, answer] of [['wake', '2026-11-04', '08:00:00'], ['wake', '2026-11-05', '08:30:00'], ['luck', '2026-11-05', '100']] as const) {
+      const at = date === '2026-11-05' ? revealed : kst(date, '08:00');
+      await market.db.prepare('INSERT INTO game_rounds (game_id, round_date, answer, revealed_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(game, date, answer, at, at).run();
+    }
+    const events = async () => (await market.db.prepare("SELECT id, ticker, effect_bp FROM stock_events WHERE kind = 'game' ORDER BY id").all()).results;
+    const view = await market.request<StockMarketView>(kst('2026-11-05', '10:05'), 'siwon', '/api/stock');
+    // The day before keeps its own share; fewer than three answers mean "usual" is 8시.
+    const moved = [{ id: 'game:wake:2026-11-04', ticker: 'MINJ', effect_bp: 0 }, { id: 'game:wake:2026-11-05', ticker: 'AMAZ', effect_bp: 500 }];
+    expect(await events()).toEqual(moved);
+    expect(view.data.news.find(item => item.ticker === 'AMAZ' && item.kind === 'game')!.headline).toContain(stockInfo('AMAZ')!.name);
+    // Switched on again the day after: the old luck result still moves nothing.
+    await market.request(kst('2026-11-06', '10:05'), 'siwon', '/api/stock');
+    expect(await events()).toEqual(moved);
+  });
+
+  it('counts a limit day by the daily limit of that day', async () => {
+    const market = await Market.create(kst('2026-11-18', '18:00')), db = market.db as unknown as D1Database;
+    await setSettings(market.db, { 'stock.dailyLimit': 0.1 }, '2026-11-18');
+    await db.batch([
+      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close, prev_close) VALUES ('MDRG','2026-11-17',1000,1100,900,1000,1000), ('YEDO','2026-11-18',1000,1100,900,1000,1000)"),
+      ...[['min', 'MDRG', '2026-11-17'], ['siwon', 'YEDO', '2026-11-18']].map(([owner, ticker, date]) => db.prepare(`INSERT INTO stock_trades (id,user_id,request_id,ticker,side,quantity,price,fee,total,cost_basis,date,created_at)
+        VALUES (?1,?1,?1,?2,'buy',1,1000,10,1010,1010,?3,?3 || 'T00:00:01Z')`).bind(owner, ticker, date)),
+    ]);
+    const limits = async (owner: string) => (await syncAchievements(db, owner, new Date(kst('2026-11-18', '18:01')), [], ['stock-market'])).map(item => item.key).filter(key => key.startsWith('stock_limit_')).sort();
+    expect(await limits('min')).toEqual([]);
+    expect(await limits('siwon')).toEqual(['stock_limit_down', 'stock_limit_up']);
   });
 
   it('answers every retry of a filled order with its one trade, whatever the market has become since', async () => {
@@ -287,6 +354,8 @@ describe('stock market API', () => {
     await market.request(kst('2026-11-05', '19:00'), 'admin', '/api/admin/market-holidays', 'POST', { date: '2026-11-10', reason: '선거' });
     const removed = await market.request<AdminState>(kst('2026-11-05', '19:00'), 'admin', '/api/admin/market-holidays/2026-11-10', 'DELETE');
     expect(removed.data.marketHolidays.map(item => item.date)).toEqual(['2026-11-06']);
+    // What was done is on the operators' record; what was refused is not.
+    expect(await market.changes('market-holiday')).toEqual([[{}, { date: '2026-11-06', reason: '임시 휴장' }], [{}, { date: '2026-11-10', reason: '선거' }], [{ date: '2026-11-10', reason: '선거' }, {}]]);
   });
 
   it('delists after a warned close, zeroes holdings with a history row and no gold, then relists', async () => {
@@ -613,8 +682,7 @@ describe('stock market API', () => {
     const trade = await market.request<{ error: { code: string } }>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/trade', 'POST',
       { requestId: 'author', ticker: 'SIWN', side: 'buy', quantity: 1, expectedVersion: open.data.stock.version });
     expect(trade.data.error.code).toBe('AUTHOR_LOCKED');
-    await market.db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('offwork', '2026-11-06', ?, 'x', 'admin')")
-      .bind(JSON.stringify({ enabled: false, scoreTable: [{ maxDifference: 0, points: 1 }], participationGold: 0, firstGold: 0, deadline: '17:00:00', revealTime: null })).run();
+    await market.db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('offwork', 0, 'x', 'admin')").run();
     const off = await market.request<StockDetailView>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/SIWN');
     expect(off.data.tradeBlock).toBeNull();
     await market.expectBalanced();
@@ -661,6 +729,10 @@ describe('stock market API', () => {
     const claude = await market.request<AdminState>(now, 'admin', '/api/admin/stock/ai', 'PUT', { provider: 'anthropic' });
     expect(claude.data.stock.ai).toMatchObject({ enabled: false, provider: 'anthropic' });
     expect((await market.request(now, 'admin', '/api/admin/stock/ai', 'PUT', { provider: 'gemini' })).status).toBe(400);
+    // Saying the same again is no change.
+    for (const [path, input] of [['stock/ai', { enabled: false }], [`stock/news/${encodeURIComponent(target.id)}`, { hidden: true }]] as const) expect((await market.request(now, 'admin', `/api/admin/${path}`, 'PUT', input)).status).toBe(200);
+    expect(await market.changes('stock-ai')).toEqual([[{ enabled: true }, { enabled: false }], [{ provider: 'openai' }, { provider: 'anthropic' }]]);
+    expect(await market.changes('stock-news')).toEqual([[{ hidden: false }, { name: target.headline, hidden: true }]]);
   });
 
   it('unlocks the stock achievements: first buy and sell, realized gain and loss tiers, a delisting and limit moves while holding', async () => {

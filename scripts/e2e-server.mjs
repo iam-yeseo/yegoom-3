@@ -86,7 +86,7 @@ const settled_default = { ...${entry}, async fetch(request, env, context) {
 // when the trigger returns.
 async scheduled(event, env, context) {
   const pending = [];
-  ${entry}.scheduled({ cron: event.cron, scheduledTime: ${clock}, noRetry() {} }, env, { waitUntil: promise => { pending.push(promise); }, passThroughOnException() {} });
+  await ${entry}.scheduled({ cron: event.cron, scheduledTime: ${clock}, noRetry() {} }, env, { waitUntil: promise => { pending.push(promise); }, passThroughOnException() {} });
   await Promise.all(pending);
 } };
 export { settled_default as default };`);

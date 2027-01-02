@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from "../../shared/balance";
-import { TAG_GRADES, evolutionChance, gradeLabel, nextTagGrade, type NicknameTagGrade } from "../../shared/nickname-tags";
-import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
+import { TAG_GRADES, evolutionChance, gradeLabel, nextTagGrade, tagChance, type NicknameTagGrade } from "../../shared/nickname-tags";
+import { limitText, shopPrice } from "../../shared/shop-rules";
 import type { NicknameTag, TagEvolution, TagEvolveInput } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { Character, Chevron, NickTag, Segmented, Toolbar, honorific, segmentPanel, useNameParts } from "../components/UI";
@@ -13,6 +13,7 @@ import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tag-shop.css";
+import { GuideList } from "../components/Guide";
 
 const gradeClass = (grade: NicknameTagGrade) => `grade-${grade.toLowerCase()}`;
 /** One phrase of each grade, for the odds. */
@@ -71,7 +72,7 @@ function DrawResult({ tag, name, drawsToday, busy, error, duplicate, onEquip, on
       <h2 id="tag-draw-title" className="sr-only">새 별명 태그를 뽑았어요</h2>
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
-      <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>
+      <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${shopPrice("tag").toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>
       {error ? <WearError reason={error} />
         : tag.equipped ? <p className="tag-note">지금 달고 있어요.</p>
         : duplicate ? <p className="tag-note tag-note-evolve">같은 별명이 인벤토리에 있어요! 보관하면 진화에 도전할 수 있어요.</p>
@@ -269,7 +270,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const tickets = ticketCount("tag", shop);
   const freeDraws = shop.free?.tag ?? 0;
   const canDraw = Boolean(tags) && shop.canPurchase && !shop.off.includes("tag") && !busy && !shop.loading && (!shop.pending || Boolean(pending))
-    && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= NICKNAME_TAG_RULES.price)));
+    && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= shopPrice("tag"))));
   const { quantity, controls, reset } = useTicketQuantity(tickets, pending, !canDraw, left);
   const kinds = useMemo(() => tagKinds(list), [list]);
   const evolvable = useMemo(() => evolvableTags(list), [list]);
@@ -282,7 +283,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const evolveTarget = list.find(tag => tag.id === evolveId) ?? null;
   async function draw() {
     if (!canDraw) return;
-    const maxGold = tickets > 0 ? 0 : NICKNAME_TAG_RULES.price;
+    const maxGold = tickets > 0 ? 0 : shopPrice("tag");
     if (!pending && !(await ask({
       title: quantity > 1 ? `별명 태그 ${quantity}개를 뽑을까요?` : "별명 태그를 뽑을까요?",
       cost: maxGold === 0 ? `뽑기권 ${quantity}장` : `골드 ${maxGold.toLocaleString("ko-KR")}G`,
@@ -370,7 +371,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const drawNote = pending || !shop.canPurchase || !tags ? null
     : left <= 0 ? "오늘은 모두 뽑았어요. 내일 다시 뽑을 수 있어요."
     : tickets > 0 ? `보유 ${tickets}장${freeDraws > 0 ? ` · 오늘 무료 ${freeDraws}장` : ""}`
-    : shop.gold < NICKNAME_TAG_RULES.price ? "뽑기권과 골드가 부족해요" : "뽑기권을 다 써서 골드로 뽑아요";
+    : shop.gold < shopPrice("tag") ? "뽑기권과 골드가 부족해요" : "뽑기권을 다 써서 골드로 뽑아요";
   return <div className="tag-shop page" data-tone="lavender">
     <Toolbar title="별명 태그" onBack={onBack} gold={shownGold}
       desktopInfo={view === "inventory" ? ["모은 태그를 관리해요", "인벤토리"] : undefined} />
@@ -410,7 +411,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
           </section>
         </>}
         {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 별명 태그를 뽑지 않아요.</p>}
-        {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+        {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{shop.closedText("tag")}</p>}
         {message && !draws.length && !opened && !discarding && <p className="form-message error" role="alert">{message}</p>}
         {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
         </div>
@@ -420,14 +421,15 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
           <BottomBar desktopInline label="별명 태그 뽑기" above={controls} note={drawNote}>
             <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}
               aria-label={!busy && !pending && tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : undefined}>
-              {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
+              {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${shopPrice("tag").toLocaleString("ko-KR")}G`}
             </button>
           </BottomBar>
           <section className="card tab-card" aria-label="등급별 확률">
             <div className="tab-card-head"><h2>나올 확률</h2><span>오늘 {drawsToday} / {NICKNAME_TAG_RULES.dailyLimit}번</span></div>
             <ul className="tag-shop-odds">{TAG_GRADES.map(rule => <li key={rule.grade}>
-              <NickTag tag={{ grade: rule.grade, text: SAMPLES[rule.grade] }} /><span>{gradeLabel(rule.grade)}</span><strong>{rule.chance}%</strong>
+              <NickTag tag={{ grade: rule.grade, text: SAMPLES[rule.grade] }} /><span>{gradeLabel(rule.grade)}</span><strong>{tagChance(rule.grade)}%</strong>
             </li>)}</ul>
+            {limitText("tag") && <p className="tag-note">{limitText("tag")}</p>}
           </section>
         </> : <>
           <section className="card tab-card stack-card" aria-label="모은 태그">
@@ -451,11 +453,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
               <div><dt>B등급에서 A등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.A}%</dd></div>
               <div><dt>A등급에서 S등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.S}%</dd></div>
             </dl>
-            <ul className="rule-list">
-              <li>재료 태그와 등급이 1단계 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep}%, 2단계 넘게 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep * TAG_EVOLUTION_RULES.maxBonusSteps}% 보너스가 붙어요.</li>
-              <li>성공하면 재료 태그는 사라져요. 실패하면 {TAG_EVOLUTION_RULES.loseOnFailPercent}% 확률로 사라져요.</li>
-              <li>S등급은 더 진화하지 않아요.</li>
-            </ul>
+            <GuideList id="tag" />
           </InfoRow></section>
         </>}
       </div>

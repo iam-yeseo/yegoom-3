@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { QUIZ_RULES } from "../../shared/balance";
-import type { QuizPaper, QuizRound } from "../../shared/quiz";
+import { quizRulesOf, type QuizPaper, type QuizRound } from "../../shared/quiz";
 import { BottomBar } from "../components/BottomBar";
 import { useFit } from "./fit";
 import { QuizTags } from "./parts";
@@ -37,7 +36,7 @@ export function QuizSolve({ paper, round, now, busy, error, onAnswer }: {
   return <>
     <div className={`quiz-clock${last ? " is-last" : ""}`}>
       <p role="timer"><b>{seconds}</b>초 남았어요</p>
-      <div aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, ms / QUIZ_RULES.solveMs)})` }} /></div>
+      <div aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, ms / quizRulesOf(round).solveMs)})` }} /></div>
       <span className="sr-only" aria-live="assertive">{last && seconds > 0 ? "10초도 안 남았어요" : ""}</span>
     </div>
     <section className="card tab-card quiz-card" aria-label="문제">

@@ -636,6 +636,7 @@ details:not(.ticket-day) > summary::after {
 }
 .login-hero { text-align: center; }
 .login-intro { display: none; }
+.login-choose { margin: 0; font-size: 15px; line-height: 1.55; }
 .login-hero > .wordmark {
   gap: 12px;
   margin: 0;

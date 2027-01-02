@@ -2,6 +2,7 @@ import { ROOM_RULES } from '../shared/balance';
 import { isPhoto, PHOTO_REPORTS, ROOM_PHOTO, type PhotoReport, type ReportedPhoto, type RoomRecord } from '../shared/myroom';
 import { visible } from '../shared/room-layout';
 import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
 import { RoomError, type RoomActor } from './myroom';
 import { notify } from './notifications';
 import { onlyPicture, photoResponse, validatePhoto, type PhotoMime, type StoredPhotoData } from './photos';
@@ -85,10 +86,13 @@ export async function readReportedPhotos(db: D1Database, { lab } = ROOM_RULES): 
 export async function settlePhoto(db: D1Database, admin: AdminGrant, id: string, input: Record<string, unknown>, now: Date, rules = ROOM_RULES) {
   if (typeof input.remove !== 'boolean') throw new RoomError(400, 'INVALID_SETTING', '사진을 어떻게 할지 골라 주세요.');
   await requireAdminGrant(db, admin);
-  const photo = await db.prepare('SELECT user_id, data IS NOT NULL AS here FROM myroom_photos WHERE id = ?').bind(id).first<{ user_id: string; here: number }>();
+  const photo = await db.prepare(`SELECT p.user_id, p.data IS NOT NULL AS here, u.display_name AS name FROM myroom_photos p JOIN users u ON u.id = p.user_id WHERE p.id = ?`)
+    .bind(id).first<{ user_id: string; here: number; name: string }>();
   if (!photo) throw gone();
   const at = now.getTime();
   await db.batch([
+    auditRow(db, admin, { id: crypto.randomUUID(), target: 'report:photo', before: { name: photo.name, hidden: false }, after: { name: photo.name, hidden: input.remove }, now: at },
+      `EXISTS (SELECT 1 FROM myroom_photo_reports WHERE photo_id = ? AND settled_at IS NULL)`, [id]),
     ...(input.remove && photo.here ? [
       db.prepare(`UPDATE myroom_photos SET data = NULL, removed_at = ? WHERE id = ? AND removed_at IS NULL AND ${ADMIN_GRANT_SQL}`).bind(at, id, ...grantBindings(admin)),
       db.prepare(`UPDATE myroom_rooms SET room_json = json_set(room_json, '$.frame', NULL), revision = revision + 1

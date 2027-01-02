@@ -8,7 +8,7 @@ import { previewVaultSummary } from "./summary";
 export interface VaultPreview extends VaultResponse { delta: number; ledger: LedgerEntry[] }
 const guest = (name: string, amount: number) => ({ userId: name, displayName: name, amount });
 const iso = (at: number) => new Date(at).toISOString();
-const hour = VAULT_RULES.durationMs;
+const hour = 3_600_000;
 
 export function createVaultPreview(user: User): VaultPreview {
   const summary = previewVaultSummary();
@@ -22,7 +22,7 @@ export function createVaultPreview(user: User): VaultPreview {
     settleVault(sample("sample-1", 10, 8_000, 7_500, 1), [guest("min", 0), guest("siwon", 3_500)]),
   ];
   return {
-    summary, hours: { firstHour: VAULT_RULES.firstHour, lastHour: VAULT_RULES.lastHour, durationMinutes: hour / 60_000 },
+    summary, hours: { firstHour: VAULT_RULES.firstHour, lastHour: VAULT_RULES.lastHour, durationMs: VAULT_RULES.durationMs },
     history, nextBefore: null, viewerId: user.id, serverTime: iso(Date.now()), gold: user.gold, delta: 0, ledger: [],
     stats: vaultStatsFor(history, user.id),
   };

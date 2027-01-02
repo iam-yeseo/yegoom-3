@@ -6,7 +6,7 @@ import { YACHT_RULES } from '../shared/balance';
 import { notificationText } from '../shared/notifications';
 import { scoreSource } from '../shared/ranking-periods';
 import { YACHT_CATEGORIES, yachtResults, type YachtResponse, type YachtState } from '../shared/yacht';
-import { readAdminChanges } from '../worker/game-settings';
+import { readConsoleHistory } from '../worker/console';
 import { readNotifications } from '../worker/notifications';
 import { readGameSwitches, saveGameSwitch } from '../worker/game-switches';
 import { yachtRoute } from '../worker/yacht';
@@ -82,9 +82,9 @@ describe('야추다이스 in D1', () => {
     const later = NOW + WAIT;
     await Promise.all([setEnabled(true, later), setEnabled(true, later)]);
     expect(await read()).toEqual({ ...before, version: before.version + 2 });
-    expect(await readAdminChanges(d1())).toMatchObject([
-      { adminId: 'admin', target: 'switch:yacht', before: { enabled: false }, after: { enabled: true }, effectiveFrom: new Date(later).toISOString() },
-      { adminId: 'admin', target: 'switch:yacht', before: { enabled: true }, after: { enabled: false }, effectiveFrom: new Date(NOW).toISOString() },
+    expect((await readConsoleHistory(d1(), { before: null, kind: null })).changes).toMatchObject([
+      { target: 'switch:yacht', before: { enabled: false }, after: { enabled: true }, effectiveFrom: new Date(later).toISOString() },
+      { target: 'switch:yacht', before: { enabled: true }, after: { enabled: false }, effectiveFrom: new Date(NOW).toISOString() },
     ]);
     expect((await start()).game?.turnId).toBe('min');
   });
@@ -150,7 +150,7 @@ describe('야추다이스 in D1', () => {
     try { await expect(setEnabled(false)).rejects.toThrow(); }
     finally { await db.prepare('DROP TRIGGER fail_pause').run(); }
     expect(await read()).toEqual(state);
-    expect(await readAdminChanges(d1())).toEqual([]);
+    expect((await readConsoleHistory(d1(), { before: null, kind: null })).changes).toEqual([]);
   });
 
   it('seats active players, keeps a single shared game and trusts only server rolls and scores', async () => {

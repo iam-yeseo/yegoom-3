@@ -229,16 +229,16 @@ test('an operator takes a photo down, and its owner is told once', async ({ page
   expect(await siwon.sees(id)).toBe(404);
   await admin.page.setViewportSize({ width: 390, height: 844 });
   await admin.page.goto('/#/admin/photos');
-  const card = admin.page.locator('.mr-reported');
-  await expect(card).toContainText('민트의 방');
+  const card = admin.page.getByRole('region', { name: '신고', exact: true });
+  await expect(card).toContainText('민트의 마이룸 사진');
   await expect(card).toContainText('1명이 알림');
-  await expect(card).toContainText('얼굴이나 개인정보');
+  await expect(card).toContainText('개인정보');
   await expect(card.locator('img')).toBeVisible();
-  await card.getByRole('button', { name: '사진만 내리기' }).click();
-  const sure = admin.page.getByRole('alertdialog', { name: '이 사진만 내릴까요?' });
+  await card.getByRole('button', { name: '사진 내리기' }).click();
+  const sure = admin.page.getByRole('dialog', { name: '이 사진만 내릴까요?' });
   await expect(sure).toContainText('민트의 방은 계속 구경할 수 있고');
-  await sure.getByRole('button', { name: '사진만 내리기' }).click();
-  await expect(admin.page.getByText('확인할 사진이 없어요')).toBeVisible();
+  await sure.getByRole('button', { name: '사진 내리기' }).click();
+  await expect(card).toContainText('확인할 신고가 없어요');
   expect(await admin.sees(id)).toBe(404);
 
   await page.reload();

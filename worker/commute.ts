@@ -1,6 +1,7 @@
-import { COMMUTE_RADIUS_METERS, GAME_RULES } from '../shared/balance';
+import { OFFICE_RULES } from '../shared/balance';
 import type { CommutePoint } from '../shared/types';
 import { ADMIN_GRANT_SQL, grantBindings, AdminAccessError, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
 import { roundSnapshotWrites } from './game-settings';
 import { kstTime, kstTimestamp } from './rules';
 
@@ -20,11 +21,15 @@ function point({ latitude, longitude }: Record<string, unknown>): CommutePoint {
 export async function adminCommuteLocation(db: D1Database, admin: AdminGrant, input?: Record<string, unknown>) {
   if (!input) return db.prepare('SELECT latitude, longitude FROM commute_location WHERE id = 1').first<CommutePoint>();
   const location = point(input);
-  const result = await db.prepare(`INSERT INTO commute_location (id, latitude, longitude)
-    SELECT 1, ?, ? WHERE ${ADMIN_GRANT_SQL}
-    ON CONFLICT(id) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude, revision = revision + 1`)
-    .bind(location.latitude, location.longitude, ...grantBindings(admin)).run();
-  if (!result.meta.changes) throw new AdminAccessError();
+  const result = await db.batch([
+    db.prepare(`INSERT INTO commute_location (id, latitude, longitude)
+      SELECT 1, ?, ? WHERE ${ADMIN_GRANT_SQL}
+      ON CONFLICT(id) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude, revision = revision + 1`)
+      .bind(location.latitude, location.longitude, ...grantBindings(admin)),
+    // That it changed, never where to: the record is read on a screen of its own.
+    auditRow(db, admin, { id: crypto.randomUUID(), target: 'commute-location', after: { moved: true }, now: Date.now() }),
+  ]);
+  if (!result[0]!.meta.changes) throw new AdminAccessError();
   return location;
 }
 
@@ -32,7 +37,7 @@ const radians = (degrees: number) => degrees * Math.PI / 180;
 function insideOffice(a: CommutePoint, b: CommutePoint) {
   const h = Math.sin(radians(a.latitude - b.latitude) / 2) ** 2
     + Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(radians(a.longitude - b.longitude) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(Math.min(1, h))) <= COMMUTE_RADIUS_METERS;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(Math.min(1, h))) <= OFFICE_RULES.radius;
 }
 
 // The player's coordinates exist only in this request, never in a SQL binding.
@@ -61,19 +66,19 @@ export async function confirmArrival(db: D1Database, date: string, input: Record
     throw new CommuteError(400, 'INVALID_METHOD', '출근 확인 방식을 확인해 주세요.');
   }
   const start = kstTimestamp(date, '00:00:00');
-  const reveal = kstTimestamp(date, GAME_RULES.commute.revealTime);
+  // The round's own reveal time, written into it with the rest of its rules.
+  const reveal = "unixepoch(round_date || 'T' || json_extract(settings_json, '$.revealTime') || '+09:00') * 1000";
   // Only the first confirmation wins, even across devices. A location change
   // between the radius check and this write requires a new check.
   const writes = await db.batch([
     ...roundSnapshotWrites(db, 'commute', date, now),
-    db.prepare(`UPDATE game_rounds SET answer = ?, arrival_method = ?, reveal_at = ?,
-        revealed_at = CASE WHEN unixepoch('now') * 1000 >= ? THEN unixepoch('now') * 1000 END, updated_at = ?
+    db.prepare(`UPDATE game_rounds SET answer = ?, arrival_method = ?, reveal_at = ${reveal},
+        revealed_at = CASE WHEN unixepoch('now') * 1000 >= ${reveal} THEN unixepoch('now') * 1000 END, updated_at = ?
       WHERE game_id = 'commute' AND round_date = ? AND answer IS NULL AND leave_at IS NULL
         AND json_extract(settings_json, '$.enabled') = 1
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
         AND (? IS NULL OR EXISTS (SELECT 1 FROM commute_location WHERE id = 1 AND revision = ?))`)
-      .bind(kstTime(now), input.method, reveal, reveal,
-        now.getTime(), date, start, start + 86_400_000, revision, revision),
+      .bind(kstTime(now), input.method, now.getTime(), date, start, start + 86_400_000, revision, revision),
   ]);
   if (!writes[2]!.meta.changes) throw new CommuteError(409, 'CANNOT_ARRIVE', '출근을 확정할 수 없어요. 오늘의 출근 상태를 다시 확인해 주세요.');
 }

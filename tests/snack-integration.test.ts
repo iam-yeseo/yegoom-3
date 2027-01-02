@@ -79,7 +79,7 @@ describe('예기요 in D1', () => {
     expect(await count('stock_events')).toBe(4);
     expect(await count('stock_news')).toBe(0);
     expect(await count('notifications')).toBe(4);
-    const notices = await readNotificationSummary(db, 'siwon', close);
+    const notices = (await readNotificationSummary(db, 'siwon', close)).notifications;
     expect(notices.recent.map(item => item.payload)).toEqual([{ kind: 'snack', roundDate: EVE }]);
     expect((await db.prepare('SELECT user_id, currency, amount, week_start, created_at FROM ledger ORDER BY user_id').all()).results).toEqual([
       { user_id: 'fourth', currency: 'score', amount: 10, week_start: '2026-12-21', created_at: close.toISOString() },
@@ -113,7 +113,7 @@ describe('예기요 in D1', () => {
       await advanceSnack(db, at(day, '00:00'));
       await expect(order(day, 'min', hands[0])).rejects.toMatchObject({ code: 'SNACK_CLOSED' });
       expect(await read(at(day, '21:00'))).toMatchObject({
-        summary: { status: 'weekend', nextOpenAt: at(MONDAY, '00:00').toISOString() }, menus: [], history: fri.history,
+        summary: { status: 'rest', nextOpenAt: at(MONDAY, '00:00').toISOString() }, menus: [], history: fri.history,
       });
     }
     expect(await count('snack_rounds')).toBe(2);

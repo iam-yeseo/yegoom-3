@@ -1,11 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES } from "../../shared/balance";
-import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
+import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES, lottoDrawAt, lottoPrize } from "../../shared/balance";
+import { rulesAt } from "../../shared/live";
+import { limitText, outsideHours, priceBefore, shopPrice } from "../../shared/shop-rules";
 import type { KujiSummary, LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Chevron, TabHeader, Toolbar, art, artSrc } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
 import { ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { InfoRow, PageHero } from "../components/Page";
+import { Price } from "../components/Price";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
@@ -19,6 +21,7 @@ import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tabs.css";
 import "../lottery.css";
 import "./desktop-tabs.css";
+import { GuideList } from "../components/Guide";
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}G`;
 /** "2026-11-04" as "11월 4일". */
@@ -35,7 +38,7 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
   const message = error || shop.error;
   return <>
     {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 구매에 참여하지 않아요.</p>}
-    {kind && shop.off.includes(kind) && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+    {kind && shop.off.includes(kind) && <p className="subtle-note" role="status">{shop.closedText(kind)}</p>}
     {shop.loading && <p className="subtle-note" role="status">상점 정보를 불러오는 중…</p>}
     {message && <div className="shop-error"><p className="form-message error" role="alert">{message}</p><button className="text-button" onClick={() => void shop.refresh(kind).catch(() => {})}>다시 불러오기</button></div>}
     {shop.pending && <p className="subtle-note" role="status">아직 확인하지 못한 구매가 있어요. {shop.pending.kind === kind ? "같은 결제 버튼을 눌러 구매를 다시 확인해 주세요." : "해당 게임에서 구매를 다시 확인해 주세요."}</p>}
@@ -72,10 +75,10 @@ function useLoadShop(kind?: ShopKind) {
 }
 /** Short descriptions keep the shelf easy to scan at phone and desktop widths. */
 const ITEMS = [
-  { kind: "lotto", title: "데일리 로또", unit: "1장", price: LOTTO_RULES.price, desc: "오늘의 행운 번호를 골라요." },
-  { kind: "speetto", title: "스피또", unit: "1장", price: SPEETTO_RULES.price, desc: "한 칸씩 긁어 당첨을 확인해요." },
-  { kind: "slot", title: "슬롯머신", unit: "1회", price: SLOT_RULES.price, desc: "같은 그림 세 개를 맞춰요." },
-  { kind: "tag", title: "별명 태그", unit: "1회", price: NICKNAME_TAG_RULES.price, desc: "이름 옆에 나만의 태그를 달아요." },
+  { kind: "lotto", title: "데일리 로또", unit: "1장", desc: "오늘의 행운 번호를 골라요." },
+  { kind: "speetto", title: "스피또", unit: "1장", desc: "한 칸씩 긁어 당첨을 확인해요." },
+  { kind: "slot", title: "슬롯머신", unit: "1회", desc: "같은 그림 세 개를 맞춰요." },
+  { kind: "tag", title: "별명 태그", unit: "1회", desc: "이름 옆에 나만의 태그를 달아요." },
 ] as const;
 /** How many of today's free uses are left on the shelf, before anything else. */
 function FreeToday({ compact = false }: { compact?: boolean }) {
@@ -89,22 +92,27 @@ function FreeToday({ compact = false }: { compact?: boolean }) {
     <span>{!left ? "자정이 지나면 새로 채워져요" : compact ? "자정까지 사용" : "무료부터 먼저 쓰고, 남은 건 자정에 사라져요"}</span>
   </p>;
 }
+/** Hours when it opens again today; "쉬는 중" when the operator stopped it. */
+const closedChip = (kind: ShopKind, shop: ReturnType<typeof useShop>) => {
+  const hours = outsideHours(kind, Date.now());
+  return hours && shop.closedText(kind) === hours ? hours.replace(" 팔아요.", " 판매") : "잠시 쉬는 중이에요";
+};
 interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null }
 
 /** Kuji has a shared board, a fixed price and no daily free tickets. */
 function KujiCard({ go, gold, kuji, desktop }: ShelfProps & { desktop: boolean }) {
   const shop = useShop();
   const closed = usePlayClosed();
-  const board = kuji ?? shop.kuji ?? previewKuji(kstParts().hour >= 18);
+  const board: KujiSummary = kuji ?? (shop.kuji ? { ...shop.kuji, name: shop.kuji.rewards.name } : previewKuji(kstParts().hour >= 18));
   const offer = kujiOffer({ gold, gamesOff: shop.off }, board,
     { closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
   return <button type="button" data-product="kuji" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
     <span className="shop-icon" style={{ background: art.drop.tint }}><img src={artSrc("drop")} alt="" width={50} height={50} decoding="async" /></span>
-    <span className="shop-item-text"><strong>예굼쿠지</strong><span>남은 경품을 보고 뽑아요.</span></span>
+    <span className="shop-item-text"><strong>예굼쿠지</strong><span>{board.name ? `지금은 ${board.name}이 열려 있어요.` : "남은 경품을 보고 뽑아요."}</span></span>
     <span className="shop-item-meta">
       <span className="tab-chip lavender">{kujiStock(offer.remaining)}</span>
-      <span className={`tab-chip ${offer.available ? "mint" : "grey"}`}>{offer.blocked ?? "뽑기 가능"}</span>
-      <b>1장 {won(offer.nextPrice)}</b>
+      <span className={`tab-chip ${offer.available ? "mint" : "grey"}`}>{shop.off.includes("kuji") ? closedChip("kuji", shop) : offer.blocked ?? "뽑기 가능"}</span>
+      <b>1장 <Price kind="kuji" price={offer.nextPrice} before={board.name ? null : priceBefore("kuji")} /></b>
     </span>
     {desktop && <Chevron direction="right" size={26} />}
   </button>;
@@ -114,7 +122,7 @@ function ShopCards(props: ShelfProps & { desktop: boolean }) {
   const { go, desktop } = props;
   const shop = useShop();
   return <div className="shop-item-list">
-    {ITEMS.map(({ kind, title, unit, price, desc }) => {
+    {ITEMS.map(({ kind, title, unit, desc }) => {
       const paused = shop.off.includes(kind);
       const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
       const free = shop.free?.[kind] ?? 0;
@@ -122,12 +130,12 @@ function ShopCards(props: ShelfProps & { desktop: boolean }) {
         <span className="shop-icon" style={{ background: SHOP_ART[kind].tint }}><img src={SHOP_ART[kind].src} alt="" width={50} height={50} decoding="async" /></span>
         <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
         <span className="shop-item-meta">
-          {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>
+          {paused ? <span className="tab-chip grey">{closedChip(kind, shop)}</span> : shop.canPurchase && <>
             <span className="tab-chip lavender">보유 {held}장</span>
             {free > 0 && <span className="tab-chip mint">오늘 무료 {free}장</span>}
           </>}
           {/* All of them, then the ones gone at midnight, then what it costs once they are used up. */}
-          <b>{held > 0 ? `다 쓰면 ${won(price)}` : `${unit} ${won(price)}`}</b>
+          <b>{held > 0 ? "다 쓰면" : unit} <Price kind={kind} /></b>
         </span>
         {desktop && <Chevron direction="right" size={26} />}
       </button>;
@@ -135,14 +143,10 @@ function ShopCards(props: ShelfProps & { desktop: boolean }) {
     <KujiCard {...props} />
   </div>;
 }
-export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
-  pcSide?: ReactNode;
-  /** The operator's sales switches, shown above the shelf. */
-  admin?: ReactNode }) {
+export function ShopMain({ pcSide, ...shelf }: ShelfProps & { pcSide?: ReactNode }) {
   useLoadShop();
   if (pcSide) return <div className="shop-main pc-main-grid">
     <div className="tab-body">
-      {admin}
       <ShopNotice />
       <section className="card pc-shelf">
         <header className="tab-header"><h1>상점</h1><FreeToday compact /></header>
@@ -154,7 +158,6 @@ export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
   return <div className="shop-main">
     <TabHeader title="상점" gold={shelf.gold} />
     <div className="tab-body">
-      {admin}
       <FreeToday />
       <ShopCards {...shelf} desktop={false} />
       <ShopNotice />
@@ -299,7 +302,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
   const round = shop.lotto;
   const pending = shop.pending?.kind === "lotto" ? shop.pending.input : null;
   const selected = pending?.numbers ?? picks;
-  const target = round ? Date.parse(`${round.targetDrawDate}T${LOTTO_RULES.drawTime}+09:00`) : null;
+  const target = round ? lottoDrawAt(round.targetDrawDate) : null;
   const left = target === null ? null : Math.max(0, Math.ceil((target - now) / 1000));
   const expired = left === 0;
   const requestedDraw = useRef("");
@@ -369,14 +372,14 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     const numbers = pending?.numbers ?? completeLine().sort((a, b) => a - b);
     if (!pending && !(await ask({
       title: quantity > 1 ? `데일리 로또 ${quantity}장을 살까요?` : "데일리 로또를 살까요?",
-      cost: payment === "gold" ? `골드 ${LOTTO_RULES.price}G` : `이용권 ${quantity}장`,
+      cost: payment === "gold" ? `골드 ${won(shopPrice("lotto"))}` : `이용권 ${quantity}장`,
       detail: quantity > 1 ? <>첫 장 {numbers.join(" · ")}<br />나머지 {quantity - 1}장은 자동으로 골라요.</>
         : `고른 번호 ${numbers.join(" · ")}`,
     }))) { pendingClick.current = false; return; }
     setBusy(true);
     setError("");
     try {
-      const result = await shop.buyLotto(pending ?? { requestId: crypto.randomUUID(), numbers, payment, ...(quantity > 1 && { quantity }) });
+      const result = await shop.buyLotto(pending ?? { requestId: crypto.randomUUID(), numbers, payment, ...(quantity > 1 && { quantity }), ...(payment === "gold" && { maxGold: shopPrice("lotto") }) });
       setPicks([]);
       reset();
       if (result.purchase) toggleDate(result.purchase.purchaseDate, true);
@@ -385,6 +388,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     finally { pendingClick.current = false; setBusy(false); }
   }
   const missing = LOTTO_RULES.pickCount - selected.length;
+  const drawClock = formatTime(rulesAt(LOTTO_RULES, target ?? now).drawTime);
   const drawDay = !round ? "" : round.targetDrawDate === kstDate(now) ? "오늘 " : round.targetDrawDate === kstDate(now + 86_400_000) ? "내일 " : `${shortDay(round.targetDrawDate)} `;
   return <div className="lotto page" data-tone="sky">
     <Toolbar title="데일리 로또" onBack={onBack} gold={shop.gold} />
@@ -392,7 +396,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
       <div className="game-panel">
         <div className="lotto-top">
           <PageHero caption="다음 추첨까지"><strong role="timer">{left === null ? "—" : clock(left)}</strong></PageHero>
-          <span className="tab-chip sky lotto-target">{drawDay}{formatTime(LOTTO_RULES.drawTime)} 추첨</span>
+          <span className="tab-chip sky lotto-target">{drawDay}{drawClock} 추첨</span>
         </div>
         <section className="card tab-card stack-card lotto-picker" aria-label="번호 고르기">
           <div className="tab-card-head"><h2>번호 {LOTTO_RULES.pickCount}개 고르기</h2>
@@ -423,19 +427,15 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
       <div className="game-panel">
         <ShopNotice kind="lotto" error={error} />
         <BottomBar desktopInline className="lotto-actions" label="데일리 로또 구매" above={controls}
-          note={pending || quantity === 1 ? heldLine("lotto", LOTTO_RULES.price, shop) : selected.length ? "고른 번호는 첫 장에, 나머지는 자동으로 골라요" : "모두 자동으로 골라요"}>
-          <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold}
+          note={pending || quantity === 1 ? heldLine("lotto", shopPrice("lotto"), shop) : selected.length ? "고른 번호는 첫 장에, 나머지는 자동으로 골라요" : "모두 자동으로 골라요"}>
+          <PayButton quantity={quantity} price={shopPrice("lotto")} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold}
             wait={full || pending || quantity > 1 || !shop.canPurchase ? undefined : selected.length ? `${missing}개 더 골라 주세요` : `번호 ${missing}개를 골라 주세요`} onPay={payment => void purchase(payment)} />
         </BottomBar>
         {draw && <DrawNumbers numbers={draw.numbers} onReplay={() => setDrawOpen(true)} />}
         <LottoHistory tickets={round?.tickets ?? []} loading={shop.loading} open={openDates} onToggle={toggleDate} />
-        <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(LOTTO_RULES.prizes[LOTTO_RULES.pickCount])}`}>
-          <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{won(prize)}</dd></div>)}</dl>
-          <ul className="rule-list">
-            <li>숫자 {LOTTO_RULES.maxNumber}개 가운데 {LOTTO_RULES.pickCount}개를 골라요.</li>
-            <li>매일 {formatTime(LOTTO_RULES.drawTime)}에 추첨해요. 그 뒤에 사는 표는 다음 날 추첨해요.</li>
-            <li>오늘 받은 무료 이용권부터 쓰고, 남은 무료 이용권은 자정에 사라져요.</li>
-          </ul>
+        <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(lottoPrize(LOTTO_RULES.pickCount))}`}>
+          <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{prize ? won(prize) : "당첨금 없음"}</dd></div>)}</dl>
+          <GuideList id="lotto" />
         </InfoRow></section>
       </div>
     </div>
@@ -476,7 +476,7 @@ function SpeettoResultDialog({ tickets, onClose }: { tickets: SpeettoTicket[]; o
         <SpeettoSymbols ticket={entry} />
         {entry.won ? <strong>+{won(entry.prize)}</strong> : <span>꽝</span>}
       </li>)}
-    </ol> : <p>{ticket.won ? "같은 캐릭터 3개! 당첨금은 살 때 이미 골드에 들어왔어요." : "같은 캐릭터 3개가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>}
+    </ol> : <p>{ticket.won ? `같은 캐릭터 ${new Set(ticket.cells).size === 1 ? 3 : 2}개! 당첨금은 살 때 이미 골드에 들어왔어요.` : "같은 캐릭터가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>}
     <button type="button" className="primary-button" autoFocus onClick={onClose}>확인</button>
   </ResultDialog>;
 }
@@ -542,7 +542,7 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
     let scratchNow = quantity > 1;
     if (!pending && !(await ask({
       title: quantity > 1 ? `스피또 ${quantity}장을 살까요?` : "스피또를 살까요?",
-      cost: payment === "gold" ? `골드 ${SPEETTO_RULES.price}G` : `이용권 ${quantity}장`,
+      cost: payment === "gold" ? `골드 ${won(shopPrice("speetto"))}` : `이용권 ${quantity}장`,
       detail: quantity > 1 && <label className="scratch-now">
         <input type="checkbox" defaultChecked onChange={event => { scratchNow = event.currentTarget.checked; }} />
         구매한 {quantity}장 바로 긁기
@@ -551,7 +551,7 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const next = await shop.buySpeetto(pending ?? { requestId: crypto.randomUUID(), payment, ...(quantity > 1 && { quantity, reveal: scratchNow }) });
+      const next = await shop.buySpeetto(pending ?? { requestId: crypto.randomUUID(), payment, ...(quantity > 1 && { quantity, reveal: scratchNow }), ...(payment === "gold" && { maxGold: shopPrice("speetto") }) });
       reset();
       const first = next.purchase;
       if (!first) return;
@@ -589,8 +589,8 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
       </div>
       <div className="game-panel">
         <ShopNotice kind="speetto" error={error} />
-        <BottomBar desktopInline label="스피또 구매" above={controls} note={heldLine("speetto", SPEETTO_RULES.price, shop)}>
-          <PayButton quantity={quantity} price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
+        <BottomBar desktopInline label="스피또 구매" above={controls} note={heldLine("speetto", shopPrice("speetto"), shop)}>
+          <PayButton quantity={quantity} price={shopPrice("speetto")} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
         </BottomBar>
         <section className="card tab-card speetto-history" aria-label="오늘 산 표">
           <div className="tab-card-head"><h2>오늘 산 표</h2><span>{prize > 0 && <b className="speetto-total">+{won(prize)}</b>}{tickets.length}장</span></div>
@@ -605,7 +605,8 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
           {!tickets.length && !shop.loading && <p className="list-empty">오늘 산 표가 아직 없어요.</p>}
           {tickets.length > SHOWN_TICKETS && <ExpandButton label={`${tickets.length - SHOWN_TICKETS}장 더 보기`} open={all} controls="speetto-tickets" onClick={toggleAll} />}
         </section>
-        <p className="page-note">당첨 확률 {SPEETTO_RULES.winPercent}%. 당첨금은 살 때 바로 들어와요.</p>
+        <p className="page-note">{SPEETTO_RULES.pairPercent > 0
+          ? <>같은 캐릭터 3개 {SPEETTO_RULES.winPercent}%, 2개 {SPEETTO_RULES.pairPercent}%({won(SPEETTO_RULES.pairPrize)}).</> : <>당첨 확률 {SPEETTO_RULES.winPercent}%.</>} 당첨금은 살 때 바로 들어와요.{limitText("speetto") && <><br />{limitText("speetto")}</>}</p>
       </div>
     </div>
     {result && <SpeettoResultDialog tickets={result} onClose={() => setResult(null)} />}

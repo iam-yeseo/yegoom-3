@@ -8,7 +8,7 @@ import { COMPACT, DollPicture, GradeChip, useMedia } from "./Grade";
 import { chanceOf, gradeOdds, percent, perMachine } from "./odds";
 import "./rules.css";
 
-const packs = CLAW_RULES.packs.map(pack => `${pack.plays}회 ${pack.gold.toLocaleString("ko-KR")}G`).join(", ");
+const packs = () => CLAW_RULES.packs.map(pack => `${pack.plays}회 ${pack.gold.toLocaleString("ko-KR")}G`).join(", ");
 /** How the claw is worked. */
 const howTo = (admin: boolean) => <>
   <li>{admin ? "테스트를 시작하면" : "뽑기 시작을 누르면"} {CLAW_RULES.controlDurationMs / 1000}초 안에 화살표 버튼으로 집게를 옮겨요. 시간이 다 되면 그 자리에서 내려가요.</li>
@@ -62,7 +62,7 @@ export function ClawRules({ admin, onClose }: { admin: boolean; onClose: () => v
             </ul>
             {!whole && <button type="button" className="secondary-button" onClick={() => setPage("odds")}>{listTitle} 보기</button>}
             <h3>집게 움직이기</h3>
-            <ul className="claw-rules-list">{howTo(admin)}{!admin && <li>{packs}에 살 수 있어요. 산 횟수는 쓸 때까지 남아 있어요.</li>}{keyHint}</ul>
+            <ul className="claw-rules-list">{howTo(admin)}{!admin && <li>{packs()}에 살 수 있어요. 산 횟수는 쓸 때까지 남아 있어요.</li>}{keyHint}</ul>
           </div>
           {whole && <div><h3>{listTitle}</h3>{oddsNote}<Odds/></div>}
         </>}

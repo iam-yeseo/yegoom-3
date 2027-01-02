@@ -1,8 +1,8 @@
-import { ARCADE_GAMES, ARCADE_RULES, PLAY_RULES, arcadeDeadline, arcadeSlot, playClosed, scoreCounts, type ArcadeGame } from '../shared/balance';
+import { ARCADE_GAMES, ARCADE_RULES, PLAY_RULES, arcadeDeadline, arcadeSlot, playClosed, rulesFrom, scoreCounts, type ArcadeGame } from '../shared/balance';
 import { ARCADE_JUDGES, arcadePoints } from '../shared/arcade-judge';
 import type { ArcadeBoardEntry, ArcadeFinishResponse, ArcadeSet, ArcadeState, ArcadeSummary, ArcadeTryRecord } from '../shared/types';
 import { kstDate, weekStart } from './rules';
-import { readHomeSchedule, readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
+import { soloSlotStart, soloWindow, soloWindows, type SoloWindow, type SoloWindows } from './solo-hours';
 import { checkOfficialStart } from './official-start';
 import { arcadePlayMs, coversPlay } from './solo-pace';
 
@@ -16,7 +16,7 @@ interface SetRow {
   id: string; game: ArcadeGame; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; tries: number; made: number;
   points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; created_at: string; finished_at: string | null;
 }
-interface BoardRow { username: string; slot: number; made: number; results_json: string | null }
+interface BoardRow { username: string; slot: number; made: number; results_json: string | null; created_at: string }
 export class ArcadeError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
@@ -53,7 +53,7 @@ function summaryOf(user: Actor, set: SetRow | null, window: SoloWindow, now: num
 }
 /** One indexed lookup per tile, in a single statement. */
 export async function getArcadeSummaries(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<Record<ArcadeGame, ArcadeSummary>> {
-  const schedule = windows ?? (await readHomeSchedule(db, now)).windows;
+  const schedule = windows ?? soloWindows(now);
   const sql = ARCADE_GAMES.map(() => `SELECT ${SET_COLUMNS} FROM arcade_sets WHERE user_id = ? AND game = ? AND slot = ?`).join(' UNION ALL ');
   const rows = user.role === 'player'
     ? (await db.prepare(sql).bind(...ARCADE_GAMES.flatMap(game => [user.id, game, schedule[game].slot])).all<SetRow>()).results : [];
@@ -68,14 +68,14 @@ function setView(row: SetRow, now: number): ArcadeSet {
   };
 }
 export async function getArcadeState(db: D1Database, game: ArcadeGame, user: Actor, now = Date.now()): Promise<ArcadeState> {
-  const window = await readSoloWindow(db, game, now), date = kstDate(new Date(now));
+  const window = soloWindow(game, now), date = kstDate(new Date(now));
   const [sets, board] = await Promise.all([
     user.role === 'player' ? recentSet(db, game, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
-    db.prepare(`SELECT u.username, s.slot, s.made, s.results_json FROM arcade_sets s JOIN users u ON u.id = s.user_id
+    db.prepare(`SELECT u.username, s.slot, s.made, s.results_json, s.created_at FROM arcade_sets s JOIN users u ON u.id = s.user_id
       WHERE s.game = ? AND s.date = ? AND s.finished_at IS NOT NULL AND u.role = 'player' AND u.active = 1 ORDER BY u.username`).bind(game, date).all<BoardRow>(),
   ]);
   const today = board.results.map<ArcadeBoardEntry>(row => ({ username: row.username, slot: row.slot, slotStart: soloSlotStart(game, row.slot), made: row.made,
-    points: arcadePoints(row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [], ARCADE_RULES[game].score), completed: true }))
+    points: arcadePoints(row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [], rulesFrom(ARCADE_RULES, row.created_at)[game].score), completed: true }))
     .sort((a, b) => a.slotStart - b.slotStart);
   return { ...summaryOf(user, sets.thisSlot, window, now), game, date, slot: window.slot, slotStart: window.slotStart, hours: window.hours, current: sets.current ? setView(sets.current, now) : null, today };
 }
@@ -91,7 +91,7 @@ export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Act
     if (before.game !== game) throw new ArcadeError(409, 'REQUEST_CONFLICT', '이미 다른 게임에 사용한 요청 번호예요.');
     return getArcadeState(db, game, user, now);
   }
-  const { slot, nextSlotAt } = await readSoloWindow(db, game, now);
+  const { slot, nextSlotAt } = soloWindow(game, now);
   if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new ArcadeError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new ArcadeError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // UNIQUE(user_id, game, slot) settles concurrent starts.
@@ -133,7 +133,8 @@ export async function finishArcadeSet(db: D1Database, game: ArcadeGame, user: Ac
   const made = results.filter(result => result.made).length;
   // A set belongs to the KST day it was started on; one recorded after that day
   // closed (23:50) pays gold but no score.
-  const points = scoreCounts(set.date, now) ? arcadePoints(results, rules.score) : 0, gold = made * rules.gold;
+  const pay = rulesFrom(ARCADE_RULES, set.created_at)[game];
+  const points = scoreCounts(set.date, now) ? arcadePoints(results, pay.score) : 0, gold = made * pay.gold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE arcade_sets SET tries = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?
     WHERE id = ? AND user_id = ? AND finished_at IS NULL AND tries = 0 AND engine = ? AND ? < ?

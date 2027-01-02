@@ -1,9 +1,9 @@
-import { PLAY_RULES, SUBWAY_RULES, playClosed, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
+import { PLAY_RULES, SOLO_HOURS, SUBWAY_RULES, playClosed, rulesFrom, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
 import { SUBWAY_TICK_MS, cleanSubwayInputs, simulateRun, subwayCourse, subwayReason, subwayTimetable } from '../shared/subway-engine';
 import type { SubwayBoardEntry, SubwayFinishResponse, SubwayKind, SubwayRun, SubwayState, SubwaySummary } from '../shared/types';
-import { readOperationHistory } from './operation-settings';
 import { kstDate } from './rules';
-import { readSoloWindow, type SoloWindows } from './solo-hours';
+import { changesOf } from '../shared/live';
+import { soloWindow, type SoloWindows } from './solo-hours';
 import { coversPlay } from './solo-pace';
 
 // A run is driven on the device and recorded in one request once the train
@@ -28,11 +28,10 @@ const deadlineOf = (row: RunRow) => row.deadline_ms ?? subwayDeadline(row.slot);
 const completedRow = (row: RunRow) => row.finished_at !== null;
 const RUN_COLUMNS = 'id, request_id, slot, line, deadline_ms, engine, inputs_json, kind, error_cm, gold, finish_token, created_at, finished_at';
 
-/** The timetable depends on how many departures each earlier schedule had.
- * Read only change dates, and only on the subway screen. The bootstrap needs
- * just the current opening and uses the shared, bounded schedule query. */
-async function timetable(db: D1Database, now: number) {
-  const changes = await readOperationHistory(db, 'subway', '1970-01-01', kstDate(new Date(now + 86_400_000)));
+/** The timetable depends on how many departures each earlier schedule had. */
+function timetable(now: number) {
+  const changes = changesOf(SOLO_HOURS).filter(({ at }) => at <= now + 86_400_000)
+    .map(({ at, rules }) => ({ effectiveFrom: kstDate(new Date(at)), settings: rules.subway }));
   const { hours, departures } = subwayTimetable(now, changes);
   const { slot } = departures[0]!;
   return { slot, slotStart: subwaySlotStart(slot), nextSlotAt: subwaySlotStart(departures[1]!.slot), hours, departures };
@@ -65,7 +64,7 @@ function summaryOf(user: Actor, run: RunRow | null, nextSlotAt: number, now: num
 
 /** Bootstrap only needs the run for this opening. */
 export async function getSubwaySummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<SubwaySummary> {
-  const window = windows?.subway ?? await readSoloWindow(db, 'subway', now);
+  const window = windows?.subway ?? soloWindow('subway', now);
   const run = user.role === 'player' ? await db.prepare(`SELECT ${RUN_COLUMNS} FROM subway_runs WHERE user_id = ? AND slot = ?`)
     .bind(user.id, window.slot).first<RunRow>() : null;
   return summaryOf(user, run, window.nextSlotAt, now);
@@ -80,7 +79,7 @@ function runView(row: RunRow, now: number): SubwayRun {
 }
 
 export async function getSubwayState(db: D1Database, user: Actor, now = Date.now(), schedule?: Awaited<ReturnType<typeof timetable>>): Promise<SubwayState> {
-  const window = schedule ?? await timetable(db, now), date = kstDate(new Date(now));
+  const window = schedule ?? timetable(now), date = kstDate(new Date(now));
   const [runs, board] = await Promise.all([
     user.role === 'player' ? recentRun(db, user, window.slot, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, r.slot, r.kind, r.error_cm, r.gold FROM subway_runs r JOIN users u ON u.id = r.user_id
@@ -97,7 +96,7 @@ export async function startSubwayRun(db: D1Database, user: Actor, input: Record<
   const prior = () => db.prepare('SELECT slot FROM subway_runs WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same run; it never opens a second one.
   if (await prior()) return getSubwayState(db, user, now);
-  const window = await timetable(db, now);
+  const window = timetable(now);
   if (input.expectedSlot !== undefined && input.expectedSlot !== window.slot) throw new SubwayError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new SubwayError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // UNIQUE(user_id, slot) settles concurrent starts.
@@ -138,7 +137,7 @@ export async function finishSubwayRun(db: D1Database, user: Actor, input: Record
   const result = simulateRun(course, inputs);
   // The last handle move cannot lie further into the run than the time since departure.
   if (!coversPlay(run.created_at, now, (inputs.at(-1)?.[0] ?? 0) * SUBWAY_TICK_MS)) throw new SubwayError(400, 'INVALID_RUN', '운행 기록이 올바르지 않아요.');
-  const gold = subwayGold(result.kind, result.errorCm);
+  const gold = subwayGold(result.kind, result.errorCm, rulesFrom(SUBWAY_RULES, run.created_at));
   const finishedIso = new Date(now).toISOString(), token = crypto.randomUUID();
   await db.batch([
     db.prepare(`UPDATE subway_runs SET inputs_json = ?, kind = ?, error_cm = ?, ticks = ?, gold = ?, finish_token = ?, finished_at = ?

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { VAULT_RULES } from "../../shared/balance";
-import type { VaultRound } from "../../shared/vault";
+import { vaultRulesOf, type VaultRound } from "../../shared/vault";
 import { BottomBar } from "../components/BottomBar";
 import { ResultDialog } from "../components/BuyBar";
 import type { VaultPlay } from "./audio";
@@ -17,13 +17,13 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
   const amount = /^\d+$/.test(text) || /^\d{1,3}(,\d{3})+$/.test(text) ? Number(text.replaceAll(",", "")) : NaN;
   const valid = Number.isSafeInteger(amount) && amount <= VAULT_RULES.maxAmount;
   const over = valid && amount > round.total;
-  const short = over && balance < VAULT_RULES.fine;
+  const rules = vaultRulesOf(round), short = over && balance < rules.fine;
   const disabled = busy || !valid || short;
-  const fine = gold(VAULT_RULES.fine);
+  const fine = gold(rules.fine);
   const warning = text && !valid ? `0부터 ${gold(VAULT_RULES.maxAmount)}까지 정수만 입력해 주세요.`
     : short ? `${fine}가 없으면 금고 총액까지만 고를 수 있어요.`
-    : over ? `금고 총액보다 많아요! 확정하면 체포되고 벌금 ${fine}를 내요.` : "";
-  const failureWarning = <>{over ? "체포된 사람도" : amount === 0 ? "0G를 고른 사람도" : "참여자 모두"} 정산할 때 가진 골드의 {VAULT_RULES.failureFinePercent}%를 {over ? "추가 벌금" : "벌금"}으로 내요</>;
+    : over ? `금고 총액보다 많아요! 확정하면 체포되${rules.fine ? `고 벌금 ${fine}를 내요` : "어 빈손으로 나와요"}.` : "";
+  const failureWarning = <>{over ? "체포된 사람도" : amount === 0 ? "0G를 고른 사람도" : "참여자 모두"} {rules.failureFinePercent ? <>정산할 때 가진 골드의 {rules.failureFinePercent}%를 {over ? "추가 벌금" : "벌금"}으로 내요</> : "빈손으로 나와요"}</>;
   return <form className="vault-form" id="vault-form" onSubmit={event => {
     event.preventDefault();
     if (!disabled) setConfirm(true);
@@ -63,13 +63,13 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
         <img width="108" height="108" src={over ? "/vault/busted.webp" : "/vault/happy.webp"} alt="" />
         <h2>{over ? "정말 체포될 건가요?" : amount === 0 ? "향기만 챙길까요?" : "이대로 챙길까요?"}</h2>
         <strong className="vault-number">{gold(amount)}</strong>
-        <p>{over ? `금고에 없는 돈까지 요구했어요. 지금 벌금 ${fine}가 빠지고, 내 금액은 합계에서 빠져요.`
+        <p>{over ? `금고에 없는 돈까지 요구했어요. ${rules.fine ? `지금 벌금 ${fine}가 빠지고, ` : ""}내 금액은 합계에서 빠져요.`
           : "한 번 확정하면 바꾸거나 취소할 수 없어요."}<br />마감 후 닉네임과 선택 금액이 공개돼요.</p>
         <p>모두 합쳐 금고보다 많으면 {failureWarning}.</p>
         <div className="vault-actions">
           <button className="secondary-button cancel-button" type="button" onClick={() => setConfirm(false)}>다시 고르기</button>
           <button className="primary-button" type="button" disabled={disabled}
-            onClick={() => { setConfirm(false); onEnter(amount); }}>{over ? "벌금 내고 확정" : "확정하기"}</button>
+            onClick={() => { setConfirm(false); onEnter(amount); }}>{over && rules.fine ? "벌금 내고 확정" : "확정하기"}</button>
         </div>
       </div>
     </ResultDialog>}

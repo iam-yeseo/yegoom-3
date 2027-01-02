@@ -77,7 +77,7 @@ describe('시각과 말', () => {
     expect(nextQuizSlot(at - 1)).toBe(at);
     expect(quizTime(new Date(at).toISOString())).toBe('14시 10분');
     expect(quizTime(`${DAY}T13:00:00.000Z`)).toBe('22시');
-    expect(['2026-12-24:1410', '2026-12-24:0850', '2026-12-24:1415', '2026-12-24:2200', "2026-12-24:1410' OR 1"].map(isQuizId)).toEqual([true, false, false, false, false]);
+    expect(['2026-12-24:1410', '2026-12-24:0850', '2026-12-24:1415', '2026-12-24:2400', "2026-12-24:1410' OR 1"].map(isQuizId)).toEqual([true, true, false, false, false]);
     expect(isQuizCursor(quizCursor('2026-12-24:1410')) && isQuizCursor('2026-12-24:1410') && !isQuizCursor('~')).toBe(true);
     expect([1, 2, 3, 12].map(quizPeople)).toEqual(['한 명', '두 명', '세 명', '12 명']);
   });

@@ -1,5 +1,6 @@
 import type { ChatMessage, ChatPerson, ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../../shared/chat";
 import { CHAT_RULES } from "../../shared/chat";
+import type { ReportReason } from "../../shared/reports";
 import { api } from "../api";
 import { previewScores } from "../sample";
 
@@ -7,12 +8,14 @@ export interface ChatClient {
   read(query: { since?: number; before?: number }): Promise<ChatUpdate>;
   send(input: ChatSendInput, onProgress: (part: number) => void): Promise<ChatReceipt>;
   react(id: number, kind: ChatReaction | null): Promise<ChatReceipt>;
+  report(id: number, reason: ReportReason): Promise<unknown>;
   photo(id: number): string;
 }
 export const serverChat = (userId: string): ChatClient => ({
   read: ({ since, before }) => api.chat(userId, since !== undefined ? `?since=${since}` : before !== undefined ? `?before=${before}` : ""),
   send: (input, onProgress) => api.sendChat(userId, input, onProgress),
   react: (id, kind) => api.reactToChat(userId, id, kind),
+  report: (id, reason) => api.reportChat(userId, id, reason),
   photo: id => `/api/chat/${id}/photo`,
 });
 
@@ -63,6 +66,7 @@ export function previewChat(me: { id: string; username: string }): ChatClient {
       room.version++;
       return { message: room.messages[index]!, serverNow: Date.now() };
     },
+    report: () => wait(300),
     photo: id => room.photos.get(id) ?? "",
   };
 }

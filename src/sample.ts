@@ -1,20 +1,8 @@
-import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, PREDICTION_REWARDS, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, kujiCost, lottoPrize, lottoRank, nextPredictionOpenAt, predictionDayOff, predictionDayOffReason, predictionPoints } from "../shared/balance";
-import { defaultPredictionRules, predictionPointsForRules } from "../shared/game-settings";
-import type { PredictionRules } from "../shared/admin";
+import { GAME_RULES, KUJI_RULES, LOTTO_RULES, lottoPrize, lottoRank, nextOpenAt, restReason } from "../shared/balance";
+import { predictionPlaces, predictionPointsForRules, predictionRulesAt } from "../shared/game-settings";
 import { defaultCharacter } from "../shared/characters";
-import type { AttendanceState, GameHistoryRound, GameId, GameResult, GameState, LedgerEntry } from "../shared/types";
+import type { AttendanceState, GameHistoryRound, GameId, GameResult, GameState, LedgerEntry, PredictionRules } from "../shared/types";
 import type { ArtKey } from "./components/UI";
-
-// Unimplemented games remain preview-only; prediction rewards use the shared rules.
-export const BALANCE = {
-  attendanceGold: ATTENDANCE_RULES.dailyGold,
-  participationGold: PREDICTION_REWARDS.participationGold,
-  firstPlaceGold: PREDICTION_REWARDS.firstGold,
-  catchmind: { points: CATCHMIND_RULES.score, gold: CATCHMIND_RULES.gold, hintAfter: CATCHMIND_RULES.hintAfter, endAfter: CATCHMIND_RULES.endAfter },
-  kuji: { price: KUJI_RULES.price, boughtToday: 4 },
-  lotto: { price: LOTTO_RULES.price, picks: LOTTO_RULES.pickCount, max: LOTTO_RULES.maxNumber, drawTime: LOTTO_RULES.drawTime, drawHour: Number(LOTTO_RULES.drawTime.slice(0, 2)), drawMinute: Number(LOTTO_RULES.drawTime.slice(3, 5)) },
-  speetto: { price: SPEETTO_RULES.price, prize: SPEETTO_RULES.prize },
-};
 
 /** 1-based place by closeness; equal differences share a place. */
 export const rankOf = (results: GameResult[], result: GameResult) =>
@@ -99,7 +87,7 @@ const koreanDate = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().sl
  * Prediction rounds shown to the logged-out preview, fixed to the design's
  * frames. Explicit commute scenes work even on a rest day, using the next open date.
  */
-export function previewGame(id: GameId, rules: PredictionRules = defaultPredictionRules(id), scene?: CommutePreview): GameState {
+export function previewGame(id: GameId, rules: PredictionRules = predictionRulesAt(id), scene?: CommutePreview): GameState {
   const { title, author: authorUsername } = GAME_RULES[id];
   const viewer = previewViewer(id, scene);
   const today = koreanDate(Date.now());
@@ -113,7 +101,7 @@ export function previewGame(id: GameId, rules: PredictionRules = defaultPredicti
     photo: null,
     rules,
     deadline: rules.deadline,
-    roundDate: scene && predictionDayOff(today) ? koreanDate(nextPredictionOpenAt(today)) : today,
+    roundDate: scene && restReason(id, today) ? koreanDate(nextOpenAt(id, today)) : today,
     phase: "open",
     hint: id === "luck" ? "비 와도 기분 좋음. 점심이 맛있었다" : "",
     prediction: null,
@@ -133,12 +121,12 @@ export function previewGame(id: GameId, rules: PredictionRules = defaultPredicti
     canTakeLeave: viewer === authorUsername && id !== "wake",
     canReveal: false,
   };
-  const reason = predictionDayOffReason(base.roundDate);
+  const reason = restReason(id, base.roundDate);
   if (reason || !rules.enabled) return {
     ...base, phase: "closed",
     canPredict: false, canEditAnswer: false, canReveal: false, canTakeLeave: false,
     participants: base.participants.map(player => ({ ...player, submitted: false })),
-    dayOff: reason ? { reason, nextOpenAt: new Date(nextPredictionOpenAt(base.roundDate)).toISOString() } : null,
+    dayOff: reason ? { reason, nextOpenAt: new Date(nextOpenAt(id, base.roundDate)).toISOString() } : null,
   };
   if (id === "commute" && scene === "result") return previewCommuteResult({ ...base, prediction: "08:30:00", answer: "08:30:12", arrivalMethod: "gps" });
   if (id !== "offwork") return base;
@@ -162,19 +150,19 @@ export function previewCommuteResult(game: GameState): GameState {
 
 export function previewLeave(game: GameState): GameState {
   return { ...game, phase: "closed", answer: null, answerEntered: false, canPredict: false, canEditAnswer: false, canReveal: false, canTakeLeave: false,
-    dayOff: { reason: "leave", nextOpenAt: new Date(nextPredictionOpenAt(game.roundDate)).toISOString() } };
+    dayOff: { reason: "leave", nextOpenAt: new Date(nextOpenAt(game.id, game.roundDate)).toISOString() } };
 }
 
-function previewResults(id: GameId, answer: string, values: string[], rules: PredictionRules = defaultPredictionRules(id)): GameResult[] {
+function previewResults(id: GameId, answer: string, values: string[], rules: PredictionRules = predictionRulesAt(id)): GameResult[] {
   const players = previewPlayers(id);
   const numeric = (value: string) => id === "luck" ? Number(value) : value.split(":").reduce((total, part) => total * 60 + Number(part), 0);
   const differences = values.map(value => Math.abs(numeric(value) - numeric(answer)));
-  const minimum = Math.min(...differences);
+  const places = predictionPlaces(rules, differences);
   return values.map((value, i) => {
-    const firstGold = differences[i] === minimum ? rules.firstGold : 0;
+    const { place, score, gold } = places[i];
     return { playerId: players[i], username: players[i], displayName: id === "commute" ? previewName(players[i]) : players[i], photoVersion: null, character: defaultCharacter(players[i]), value, difference: differences[i],
-      score: predictionPointsForRules(rules, differences[i]), isFirst: differences[i] === minimum,
-      participationGold: rules.participationGold, firstGold, gold: rules.participationGold + firstGold };
+      score: predictionPointsForRules(rules, differences[i]) + score, place, isFirst: place === 1,
+      participationGold: rules.participationGold, placeScore: score, placeGold: gold, gold: rules.participationGold + gold };
   }).sort((a, b) => a.difference - b.difference);
 }
 /** Three published rounds; the skipped day illustrates that unplayed days do not count. */
@@ -185,7 +173,7 @@ export function previewHistory(id: GameId): GameHistoryRound[] {
   const dates: string[] = [];
   for (let days = 1; dates.length < 4; days++) {
     const date = koreanDate(Date.now() - days * 86_400_000);
-    if (!predictionDayOff(date)) dates.push(date);
+    if (!restReason(id, date)) dates.push(date);
   }
   return [dates[0], dates[1], dates[3]].map((roundDate, i) => ({
     roundDate,
@@ -195,6 +183,7 @@ export function previewHistory(id: GameId): GameHistoryRound[] {
   }));
 }
 
+const pointsFor = (id: GameId, difference: number) => predictionPointsForRules(predictionRulesAt(id), difference);
 /** Sample gold and score history for the preview's 내 정보 screen. */
 export function previewLedger(attendance: AttendanceState): LedgerEntry[] {
   const today = Date.now();
@@ -207,16 +196,16 @@ export function previewLedger(attendance: AttendanceState): LedgerEntry[] {
   const rows: [number, string, string, number, "gold" | "score"][] = [
     [yesterday, LOTTO_RULES.drawTime.slice(0, 5), `데일리 로또 ${lottoRank(4)}등`, lottoPrize(4), "gold"],
     [today, "13:06", "캐릭터 뽑기", -200, "gold"],
-    [today, "13:02", "예굼쿠지 4장", -kujiCost(4), "gold"],
+    [today, "13:02", "예굼쿠지 4장", -KUJI_RULES.price * 4, "gold"],
     [today, "11:20", "데일리 로또 2장", -LOTTO_RULES.price * 2, "gold"],
     [yesterday, "17:48", "주식 매도 · 우파전자", 3140, "gold"],
     [today, "13:06", "캐릭터 뽑기", 30, "score"],
-    [today, "08:47", "기상시간 맞히기", predictionPoints("wake", 0), "score"],
-    [today, "08:47", "기상시간 1등", PREDICTION_REWARDS.firstGold, "gold"],
-    [today, "08:10", "기상시간 참여", PREDICTION_REWARDS.participationGold, "gold"],
+    [today, "08:47", "기상시간 맞히기", pointsFor("wake", 0), "score"],
+    [today, "08:47", "기상시간 1등", predictionRulesAt("wake").placeGold[0]!, "gold"],
+    [today, "08:10", "기상시간 참여", predictionRulesAt("wake").participationGold, "gold"],
     [yesterday, "18:00", "주식 수익 1위", 40, "score"],
-    [yesterday, "18:00", "행운 점수 맞히기", predictionPoints("luck", 1), "score"],
-    [yesterday, "08:31", "기상시간 맞히기", predictionPoints("wake", 61), "score"],
+    [yesterday, "18:00", "행운 점수 맞히기", pointsFor("luck", 1), "score"],
+    [yesterday, "08:31", "기상시간 맞히기", pointsFor("wake", 61), "score"],
   ];
   const entries: LedgerEntry[] = rows.map(([base, time, reason, amount, currency], i) => ({
     id: `preview-${i}`,

@@ -1,5 +1,5 @@
-// The games an operator can switch off from the admin page. The prediction
-// games (기상·퇴근·운세) keep their own dated switch in their rules.
+import { REST_RULES, restReason, type RestGame } from './balance';
+// The games an operator can switch off from the admin page.
 export const SWITCH_GAMES = [
   { id: 'olympics', name: '제1회 예굼 올림픽' },
   { id: 'catchmind', name: '캐치마인드' },
@@ -32,9 +32,18 @@ export const SWITCH_SHOP = [
   { id: 'kuji', name: '예굼쿠지' },
 ] as const;
 export type SwitchShop = typeof SWITCH_SHOP[number]['id'];
-/** Everything an operator can switch: the games, then the shop's products. */
-export const SWITCHES = [...SWITCH_GAMES, ...SWITCH_SHOP] as const;
-export type SwitchId = SwitchGame | SwitchShop;
+// The prediction games. Off before anybody joined means no round that day; a round somebody
+// has joined takes no more predictions, but is still answered, revealed and paid.
+export const SWITCH_PREDICTIONS = [
+  { id: 'wake', name: '기상시간 맞히기' },
+  { id: 'commute', name: '출근 시간 맞히기' },
+  { id: 'offwork', name: '퇴근시간 맞히기' },
+  { id: 'luck', name: '행운 점수 맞히기' },
+] as const;
+export type SwitchPrediction = typeof SWITCH_PREDICTIONS[number]['id'];
+/** Everything an operator can switch: the prediction games, the other games, then the shop's products. */
+export const SWITCHES = [...SWITCH_PREDICTIONS, ...SWITCH_GAMES, ...SWITCH_SHOP] as const;
+export type SwitchId = SwitchPrediction | SwitchGame | SwitchShop;
 export type GameSwitches = Record<SwitchId, boolean>;
 
 const IDS = new Set<string>(SWITCH_GAMES.map(game => game.id));
@@ -54,7 +63,7 @@ export function switchGameForPath(pathname: string): SwitchGame | null {
 /** The shop product an API path (`/api/shop/<product>`) or a shop screen (`/shop/<product>`) belongs to. */
 export function switchShopForPath(pathname: string): SwitchShop | null {
   const product = /^(?:\/api)?\/shop\/([a-z]+)(?:\/|$)/.exec(pathname)?.[1];
-  return isSwitchId(product) && !isSwitchGame(product) ? product : null;
+  return SWITCH_SHOP.find(item => item.id === product)?.id ?? null;
 }
 
 /**
@@ -69,3 +78,8 @@ export function blockedWhileOff(pathname: string, method: string): SwitchId | nu
   if (pathname === '/api/shop/speetto/reveal') return null;
   return switchGameForPath(pathname) ?? switchShopForPath(pathname);
 }
+/** Whether a game or a shop product rests on a KST day (쉬는 날). The prediction games and 예기요 say so themselves. */
+export const restsOn = (id: SwitchId, date: string): boolean => id in REST_RULES.games && !!restReason(id as RestGame, date);
+/** Whether it rests at this moment, by the day in Korea. */
+export const restsNow = (id: SwitchId, now = Date.now()): boolean => restsOn(id, new Date(now + 9 * 3_600_000).toISOString().slice(0, 10));
+export const REST_MESSAGE = '오늘은 쉬는 날이에요. 다음에 만나요.';

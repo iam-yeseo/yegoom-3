@@ -1,9 +1,10 @@
 import type { Line } from '../shared/case';
-import { guestName, score, type EscapeRun, type EscapeScore, type EscapeState, type Names, type Progress } from '../shared/escape';
-import { GAME_OFF_MESSAGE } from '../shared/game-switches';
-import { chapters, type Episode } from '../shared/season';
+import { ESCAPE_RULES, guestName, score, type EscapeRun, type EscapeScore, type EscapeState, type Names, type Progress } from '../shared/escape';
+import { closedMessage } from '../shared/guides';
+import { chapters, numberOf, type Episode } from '../shared/season';
 import { earned, playCase } from './case';
 import { shortestClear } from './escape-pace';
+import { weekStart } from './rules';
 
 export class EscapeError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -63,16 +64,25 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
   const statements = [write];
   if (run.finished !== null && ranks(player)) {
     // Record only a successful final transition, in the very same transaction.
+    const won = `EXISTS (SELECT 1 FROM escape_episode_runs WHERE audience = ? AND owner = ? AND episode = ? AND state = ?)`;
+    const wonBy = [audience, owner, episode, args[2]];
+    const prizes = player.audience === 'arcade' ? ([['score', ESCAPE_RULES.firstScore], ['gold', ESCAPE_RULES.firstGold]] as const).filter(([, amount]) => amount > 0) : [];
+    // Before the record is written: an episode cleared earlier already has one.
+    for (const [currency, amount] of prizes) statements.push(db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${won}
+        AND NOT EXISTS (SELECT 1 FROM escape_episode_bests WHERE audience = ? AND owner = ? AND episode = ?)`)
+      .bind(crypto.randomUUID(), owner, currency, amount, `예굼방탈출 ${numberOf(episode)}편 첫 탈출`, `escape:first:${episode}:${owner}:${currency}`,
+        new Date(now).toISOString(), currency === 'score' ? weekStart(new Date(now)) : null, ...wonBy, audience, owner, episode));
     statements.push(db.prepare(`INSERT INTO escape_episode_bests (audience, owner, name, ms, hints, finished, episode)
-      SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${won}
       ON CONFLICT (audience, owner, episode) DO UPDATE SET
         name = excluded.name, ms = excluded.ms, hints = excluded.hints, finished = excluded.finished
-      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run), run.hints, now, episode));
+      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run), run.hints, now, episode, ...wonBy));
   }
   const [written] = await db.batch(statements);
   if (!written.meta.changes) {
     if (start && await db.prepare('SELECT 1 FROM game_switches WHERE game_id = ? AND enabled = 0').bind('escape').first())
-      throw new EscapeError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+      throw new EscapeError(409, 'GAME_PAUSED', closedMessage('escape', 'off'));
     throw changed();
   }
 }

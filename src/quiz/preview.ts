@@ -1,5 +1,5 @@
 import type { LedgerEntry, User } from "../../shared/types";
-import { quizCut, quizShare, quizUntil, type QuizEntry, type QuizQuestion, type QuizResponse, type QuizResult, type QuizRound } from "../../shared/quiz";
+import { quizCut, quizPrize, quizRulesOf, quizShare, quizUntil, type QuizEntry, type QuizQuestion, type QuizResponse, type QuizResult, type QuizRound } from "../../shared/quiz";
 import { previewQuizSummary } from "./summary";
 
 /** 벼락퀴즈대회 without a server: the same rules over a few sample questions. */
@@ -34,9 +34,10 @@ const iso = (at: number) => new Date(at).toISOString();
 function settle(round: QuizRound, item: QuizQuestion, tries: [string, string, number | null, number][], cut = false): QuizResult {
   const winners = tries.filter(([, , answer]) => answer === item.answer).length;
   const entries = tries.map(([userId, displayName, answer, seconds]): QuizEntry => ({ userId, displayName, answer, seconds: answer === null ? null : seconds, cut: answer === null && cut,
-    gold: answer === item.answer ? quizShare(round.total, winners) : 0, points: answer === item.answer ? quizShare(round.score, winners) : 0 }));
+    gold: 0, points: answer === item.answer ? quizShare(round.score, winners) : 0 }));
   const place = (entry: QuizEntry) => entry.answer === item.answer ? 0 : entry.answer === null ? 2 : 1;
   entries.sort((a, b) => place(a) - place(b) || (a.seconds ?? 0) - (b.seconds ?? 0));
+  for (const [index, entry] of entries.slice(0, winners).entries()) entry.gold = quizPrize(round.total, winners, index, quizRulesOf(round));
   return { ...round, question: item.question, options: item.options, answer: item.answer, explanation: item.explanation, winners, entries };
 }
 export function createQuizPreview(user: User): QuizPreview {
@@ -84,7 +85,7 @@ export function closePreview(state: QuizPreview, user: User): QuizPreview {
   ] : [];
   return { ...state, serverTime: at, paper: null, myAnswer: null, tried: [], history: [result, ...state.history],
     gold: user.gold + (own?.gold ?? 0), delta: state.delta + (own?.gold ?? 0), score: state.score + (own?.points ?? 0), ledger: [...paid, ...state.ledger],
-    summary: { open: null, mine: null, solveUntil: null, players: 0, openedToday, carry: result.winners ? 0 : result.total, lastId: result.id } };
+    summary: { open: null, mine: null, solveUntil: null, players: 0, openedToday, carry: result.winners || !quizRulesOf(result).carry ? 0 : result.total, lastId: result.id } };
 }
 export function reopenPreview(state: QuizPreview, user: User): QuizPreview {
   const round = state.round + 1, item = NEXT[round % NEXT.length]!, now = Date.now();

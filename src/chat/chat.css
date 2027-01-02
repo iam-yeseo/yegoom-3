@@ -132,6 +132,7 @@
 .chat-down > span:not(.avatar) { overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .chat-flying { position: fixed; z-index: 120; top: 0; left: 0; pointer-events: none; }
 
+.chat-read-only { color: var(--muted); font-size: 14px; line-height: 1.5; text-align: center; }
 .chat-input { flex: none; padding: 8px 12px max(12px, calc(env(safe-area-inset-bottom) - 8px)) 8px; background: #fff; }
 .chat-notice, .chat-replying, .chat-picked { animation: chat-up var(--dur-s) var(--ease-out); }
 @keyframes chat-up { from { opacity: 0; translate: 0 8px; } }
@@ -210,3 +211,22 @@
 .chat-viewer header b { font-size: 14px; line-height: 20px; }
 .chat-viewer > img { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
 .chat-viewer footer { flex: none; padding: 16px 16px max(24px, env(safe-area-inset-bottom)); font-size: 13px; line-height: 19px; text-align: center; }
+
+/* 알리기 */
+.chat-tell { background: transparent; }
+.chat-tell::backdrop { background: rgba(58, 51, 64, .45); }
+.chat-tell[open] { display: grid; place-items: center; padding: 16px; }
+.chat-tell > div { display: grid; gap: 12px; width: min(360px, 100%); max-height: 100%; overflow-y: auto; padding: 24px 20px 20px; border-radius: 28px; background: #fff; word-break: keep-all; }
+.chat-tell h2 { margin: 0; font-size: 18px; font-weight: 800; }
+.chat-tell p { margin: 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+.chat-tell [role="radiogroup"] { display: grid; gap: 8px; }
+.chat-tell label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border-radius: 16px; background: #f3eee8; font-size: 14px; font-weight: 800; cursor: pointer; }
+.chat-tell label:has(:checked) { background: #eee8fc; color: #6a4fb8; }
+.chat-tell label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.chat-tell input { flex: none; width: 18px; height: 18px; margin: 0; border: 0; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
+.chat-tell input:checked { border: 5px solid #7556c4; }
+.chat-tell input:focus { outline: none; }
+.chat-tell .chat-tell-trouble { color: #b5432f; }
+.chat-tell > div > div:last-child { display: flex; gap: 8px; }
+.chat-tell > div > div:last-child button { flex: 1; min-height: 50px; border-radius: 18px; background: #f3eee8; color: var(--text); font-size: 15px; font-weight: 800; }
+.chat-tell > div > div:last-child button:last-child { background: #cc4b33; color: #fff; }

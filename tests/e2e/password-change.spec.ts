@@ -46,8 +46,9 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: '예굼방 들어가기', exact: true }).click();
-  await expect(page.locator('.home')).toBeVisible();
-  await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '내 정보', exact: true }).click();
+  await expect(page.locator(username === 'admin' ? '.ops-shell' : '.home')).toBeVisible();
+  if (username === 'admin') await page.evaluate(() => { location.hash = '/profile'; });
+  else await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '내 정보', exact: true }).click();
 }
 async function screenshot(page: Page, name: string, info: TestInfo) {
   await mkdir('docs/screenshots', { recursive: true });

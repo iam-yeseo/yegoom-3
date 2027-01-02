@@ -9,7 +9,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTENDANCE_RULES, KUJI_RULES } from '../shared/balance';
-import { defaultPredictionRules } from '../shared/game-settings';
+import { predictionRulesAt } from '../shared/game-settings';
 import { DEFAULT_PUSH_PREFERENCES } from '../shared/push';
 import type { AttendanceClaimResponse, BootstrapResponse, ClawResponse, KujiResponse } from '../shared/types';
 import { hashToken } from '../worker/crypto';
@@ -51,6 +51,10 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'quiz_questions', 'quiz_rounds', 'quiz_entries',
   // The operator's game on/off switches (0047).
   'game_switches', 'operation_settings',
+  // Every other value the operator can change (0073).
+  'console_settings', 'console_version',
+  // Event bonuses and the operator's own notices (0076), and what players reported (0077).
+  'reward_sources', 'event_bonuses', 'event_bonus_days', 'posts', 'reports',
   // Lab checkpoints and per-slot reports (0048).
   'bungeo_shops', 'bungeo_runs',
   // 야추다이스 shared game (0055) and private scorecards (0057).
@@ -123,8 +127,8 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO olympic_ceremonies (date, settled_at) VALUES ('2027-01-04', ?)").bind('2027-01-04T13:00:00Z'),
       db.prepare("INSERT INTO olympic_medals (date, sport, user_id, place, points, gold, half, detail_json) VALUES ('2027-01-04', 'archery', ?, 1, 4, 1000, 'am', '{}')").bind('min'),
       db.prepare("INSERT INTO olympic_finals (user_id, place, points, golds, silvers, bronzes, gold, tag, created_at) VALUES (?, 1, 4, 1, 0, 0, 50000, NULL, ?)").bind('min', '2027-01-04T01:00:00Z'),
-      db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('luck', '2026-11-03', ?, '2026-11-02T00:00:00Z', 'admin')").bind(JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
-      db.prepare("INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES ('retained-change', 'admin', 'game:luck', ?, ?, '2026-11-03', '2026-11-02T00:00:00Z')").bind(JSON.stringify(defaultPredictionRules('luck')), JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
+      db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('luck', '2026-11-03', ?, '2026-11-02T00:00:00Z', 'admin')").bind(JSON.stringify({ ...predictionRulesAt('luck', 0), participationGold: 125 })),
+      db.prepare("INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES ('retained-change', 'admin', 'game:luck', ?, ?, '2026-11-03', '2026-11-02T00:00:00Z')").bind(JSON.stringify(predictionRulesAt('luck', 0)), JSON.stringify({ ...predictionRulesAt('luck', 0), participationGold: 125 })),
       db.prepare("UPDATE users SET photo_version = 7 WHERE id = 'min'"),
       db.prepare("INSERT INTO user_photos (user_id, mime, data, updated_at) VALUES ('min', 'image/webp', ?, '2026-11-01T00:00:00Z')").bind(profileBytes),
       db.prepare("INSERT INTO luck_photos (round_date, mime, data, version, updated_at) VALUES ('2026-11-01', 'image/webp', ?, 2, '2026-11-01T00:00:00Z')").bind(profileBytes),
@@ -204,6 +208,11 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO bungeo_runs (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json) VALUES ('min', 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 4, 20, '{}')"),
       db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_at, updated_by)
         VALUES ('claw', '2027-01-05', '{"startHour":7,"intervalHours":5}', '2027-01-04T00:00:00.000Z', 'admin')`),
+      db.prepare("INSERT INTO console_settings (key, at, value_json, change_id) VALUES ('grip.payoutEvery', 1, '5', NULL)"),
+      db.prepare("INSERT INTO event_bonuses (id, name, currency, target, from_at, until_at, times, cap) VALUES ('retained-event', '이벤트', 'gold', 'all', 0, 1, 2, 100)"),
+      db.prepare("INSERT INTO event_bonus_days (event_id, user_id, date, amount) VALUES ('retained-event', 'min', '2027-01-04', 10)"),
+      db.prepare("INSERT INTO posts (id, title, summary, lines_json, at, created_by) VALUES ('retained-post', '제목', '요약', '[]', 1, 'admin')"),
+      db.prepare("INSERT INTO reports (kind, item_id, user_id, reason, created_at) VALUES ('chat', 1, 'min', 'other', 1)"),
       db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('claw', 0, '2027-01-04T00:00:00.000Z', 'admin')"),
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
       db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),
@@ -265,17 +274,17 @@ describe('launch reset in an isolated local D1', () => {
     const kujiResponse = await request('/api/shop/kuji');
     expect(kujiResponse.status).toBe(200);
     const { kuji } = await kujiResponse.json() as KujiResponse;
-    expect(kuji).toMatchObject({ boardId: 1, remaining: KUJI_RULES.size, purchasedToday: 0 });
+    expect(kuji).toMatchObject({ boardId: 1, remaining: 100, purchasedToday: 0 });
     expect(kuji.cells.every(cell => cell.grade === null && cell.buyerId === null)).toBe(true);
     const clawResponse = await request('/api/claw');
     expect(clawResponse.status).toBe(200);
     expect(await clawResponse.json() as ClawResponse).toMatchObject({ coins: 0, generation: 1, version: 0 });
     const attendanceResponse = await request('/api/me/attendance', 'POST');
     expect(attendanceResponse.status).toBe(200);
-    expect(await attendanceResponse.json() as AttendanceClaimResponse).toMatchObject({ awarded: true, attendance: { claimed: true, streak: 1, cycleDay: 1 }, user: { gold: ATTENDANCE_RULES.dailyGold } });
+    expect(await attendanceResponse.json() as AttendanceClaimResponse).toMatchObject({ awarded: true, attendance: { claimed: true, streak: 1, cycleDay: 1 }, user: { gold: ATTENDANCE_RULES.gold[0]! } });
     await db.prepare("INSERT INTO inventory_ledger (id, user_id, item, amount, reason, reference, created_at) VALUES ('new-ticket', 'min', 'lotto_ticket', 1, 'test', 'after-reset:ticket', '2026-11-02T00:00:00Z')").run();
     expect(await db.prepare("SELECT gold, lotto_tickets, speetto_tickets FROM user_balances WHERE user_id = 'min'").first())
-      .toEqual({ gold: ATTENDANCE_RULES.dailyGold, lotto_tickets: 1, speetto_tickets: 0 });
+      .toEqual({ gold: ATTENDANCE_RULES.gold[0]!, lotto_tickets: 1, speetto_tickets: 0 });
     for (const table of ['ledger', 'inventory_ledger']) {
       await expect(db.prepare(`UPDATE ${table} SET amount = amount + 1`).run()).rejects.toThrow('append-only');
       await expect(db.prepare(`DELETE FROM ${table}`).run()).rejects.toThrow('append-only');

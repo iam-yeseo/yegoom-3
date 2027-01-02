@@ -21,15 +21,21 @@ export const SCORE_GAME_SHORT: Record<ScoreGame, string> = {
   wake: '기상', commute: '출근', offwork: '퇴근', luck: '행운', catchmind: '캐치', kuji: '쿠지', claw: '뽑기', freethrow: '자유투', curling: '컬링', penalty: '승부', bingo: '빙고', toilet: '변기', yacht: '야추', quiz: '퀴즈', snack: '예기요', santa: '산타', other: '기타',
 };
 
+/** An event's bonus ('bonus:<event>:<reference>') belongs to the reward it came with. */
+const rewardOf = (reference: string) => reference.replace(/^bonus:[^:]*:/, '');
 /** The game is read from the ledger reference prefix, never from reason text.
  * An unknown prefix keeps its stored reason as the label. */
 export function scoreSource(reference: string, reason: string): { game: ScoreGame; label: string } {
+  const paidFor = rewardOf(reference);
+  if (paidFor !== reference) { const { game, label } = scoreSource(paidFor, reason); return { game, label: game === 'other' ? reason : `${label} · 이벤트 보너스` }; }
   const prediction = PREDICTION_IDS.find(game => reference.startsWith(`score:${game}:`));
   if (prediction) return { game: prediction, label: SCORE_GAME_LABELS[prediction] };
   if (reference.startsWith('catchmind:score:')) return { game: 'catchmind', label: SCORE_GAME_LABELS.catchmind };
   if (reference.startsWith('kuji:')) return { game: 'kuji', label: SCORE_GAME_LABELS.kuji };
   if (reference.startsWith('claw:clear:')) return { game: 'claw', label: `${SCORE_GAME_LABELS.claw} · 클리어 보너스` };
   if (reference.startsWith('claw:')) return { game: 'claw', label: SCORE_GAME_LABELS.claw };
+  const best = /^(freethrow|curling|penalty|subway):best:/.exec(reference)?.[1];
+  if (best && best !== 'subway') return { game: best as ScoreGame, label: `${SCORE_GAME_LABELS[best as ScoreGame]} · 오늘의 1등` };
   if (reference.startsWith('freethrow:')) return { game: 'freethrow', label: SCORE_GAME_LABELS.freethrow };
   if (reference.startsWith('curling:')) return { game: 'curling', label: SCORE_GAME_LABELS.curling };
   if (reference.startsWith('penalty:')) return { game: 'penalty', label: SCORE_GAME_LABELS.penalty };
@@ -80,7 +86,7 @@ const roundDatePattern = new RegExp(`^(?:${ROUND_SCORE_PREFIXES.join('|')})(\\d{
  * week key every score row is written with. */
 export function scoreGameDate(reference: string, createdAt: string, catchmindRoundDate: string | null): string {
   return catchmindRoundDate
-    ?? roundDatePattern.exec(reference)?.[1]
+    ?? roundDatePattern.exec(rewardOf(reference))?.[1]
     ?? kstDateOf(createdAt);
 }
 /** 1-based week of the month used by the monthly chart (days 1–7 are week 1). */

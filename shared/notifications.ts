@@ -19,9 +19,8 @@ export const NOTIFICATION_RULES = {
 
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
-import { QUIZ_RULES, VAULT_RULES } from './balance';
-import { vaultClosingTime } from './vault';
-import { quizPeople, quizTime } from './quiz';
+import { isLastVault, vaultClosingTime } from './vault';
+import { quizPeople, quizRulesOf, quizTime } from './quiz';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -48,7 +47,8 @@ export type NotificationPayload =
   /** An operator has taken the photo in the reader's own room down. */
   | { kind: 'room'; event: 'photo' }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
-  | { kind: 'admin'; title: string; body: string }
+  /** post: the 공지 it tells about (shared/posts.ts). */
+  | { kind: 'admin'; title: string; body: string; post?: string }
   /** Titles may change. The gold amount belongs to the original unlock. */
   | { kind: 'achievement'; key: string; periodKey: string; reward?: number };
 
@@ -128,14 +128,14 @@ export function notificationText(notification: AppNotification, name: (userId: s
     case 'vault': {
       if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
       const closes = vaultClosingTime(payload.closesAt);
-      if (payload.carries === VAULT_RULES.maxCarries) return { title: '황금 금고가 열렸어요!', body: `세 번 쌓인 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! 이번에 남기면 사라져요. ${closes}까지 털이범을 모집해요.`,
+      if (isLastVault({ carries: payload.carries, opensAt: notification.createdAt })) return { title: '황금 금고가 열렸어요!', body: `${payload.carries === 3 ? '세' : payload.carries} 번 쌓인 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! 이번에 남기면 사라져요. ${closes}까지 털이범을 모집해요.`,
         link: '#/play/vault', emoji: '💰' };
       return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${closes}까지 몰래 골라 주세요.`,
         link: '#/play/vault', emoji: '💰' };
     }
     case 'quiz': {
       if (payload.event === 'open') return { title: `벼락퀴즈가 열렸어요! 상금 ${gold(payload.total)}`,
-        body: `${payload.carry ? `지난 문제의 ${gold(payload.carry)}까지 얹혔어요. ` : ''}${quizTime(payload.closesAt)}까지, 풀 시간은 ${QUIZ_RULES.solveMs / 1000}초!`, link: '#/play/quiz', emoji: '⚡' };
+        body: `${payload.carry ? `지난 문제의 ${gold(payload.carry)}까지 얹혔어요. ` : ''}${quizTime(payload.closesAt)}까지, 풀 시간은 ${quizRulesOf({ opensAt: notification.createdAt }).solveMs / 1000}초!`, link: '#/play/quiz', emoji: '⚡' };
       const link = `#/play/quiz/${payload.roundId}`;
       if (payload.gold) return { title: `벼락퀴즈 정답! ${gold(payload.gold)}를 받았어요`,
         body: payload.winners === 1 ? '혼자 맞혀서 상금을 통째로 가져왔어요.' : `${quizPeople(payload.winners)}이 ${gold(payload.total)}를 나눴어요.`, link, emoji: '⚡' };
@@ -164,7 +164,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }
         : { title: `익명의 큰손이 ${payload.name}${objectParticle(payload.name)} 움직였어요`, body: payload.detail, link: '#/stock', emoji: '🐋' };
     case 'admin':
-      return { title: payload.title, body: payload.body, link: null, emoji: '📣' };
+      return { title: payload.title, body: payload.body, link: payload.post ? '#/notifications/notices' : null, emoji: '📣' };
     case 'achievement': {
       const definition = ACHIEVEMENT_BY_KEY.get(payload.key);
       const reward = payload.reward ?? definition?.reward;

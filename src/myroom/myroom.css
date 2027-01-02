@@ -324,16 +324,6 @@
 .mr-card p { margin: 8px 0 28px; color: var(--muted); font-size: 13px; line-height: 19px; }
 .mr-card .mr-button { font-size: 16px; }
 .mr-card .mr-button.quiet { margin-top: 12px; font-size: 14px; }
-.mr-reported { padding: 12px; border-radius: 24px; background: #fff; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
-.mr-reported > div:first-child { display: flex; gap: 14px; margin-bottom: 12px; }
-.mr-reported-photo { flex: none; width: 128px; height: 107px; overflow: hidden; border-radius: 14px; background: #f3eee8; }
-.mr-reported-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mr-reported h2 { margin: 12px 0 2px; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; line-height: 22px; }
-.mr-reported p { margin: 0; color: var(--muted); font-size: 13px; line-height: 19px; }
-.mr-reported p + p { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.mr-reported i { padding: 4px 10px; border-radius: 999px; background: #eee8fc; color: #6a4fb8; font-size: 12px; font-style: normal; font-weight: 800; line-height: 16px; }
-.mr-reported .mr-pair .mr-button { min-height: 46px; font-size: 15px; box-shadow: none; }
-.mr-reported .mr-pair .quiet { font-size: 14px; }
 
 /* ---------- 누구의 방인지 ---------- */
 .mr-name {
